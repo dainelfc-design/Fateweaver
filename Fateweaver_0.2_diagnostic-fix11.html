@@ -1365,7 +1365,7 @@ renderActions=function(){
  .available-dice-rail{position:fixed;right:8px;top:43%;transform:translateY(-50%);z-index:75;display:flex;flex-direction:column;gap:5px;padding:6px;background:#111827df;border:1px solid #61718b;border-radius:13px;box-shadow:0 6px 22px #0009;max-height:45vh;overflow:auto}
  .available-dice-rail .rail-die{width:37px;height:37px;border:1px solid #fff8;border-radius:9px;display:grid;place-items:center;font-size:18px;font-weight:900;color:#17202b}
  .rail-die.red{background:#e46b75}.rail-die.green{background:#65c18d}.rail-die.blue{background:#68a9e3}
- .rail-die.spent{opacity:.22;filter:grayscale(1);text-decoration:line-through}.rail-die.reserved{outline:2px solid #d8b45f}
+ .rail-die.available{border:2px solid var(--gold);box-shadow:0 0 0 1px #e5bd7066,0 0 9px #e5bd7044;opacity:1;filter:none}.rail-die.dimmed{opacity:.24;filter:grayscale(1) brightness(.62);border-color:#596273;box-shadow:none}.rail-die.spent{opacity:.18;filter:grayscale(1) brightness(.55);text-decoration:line-through;border-color:#596273;box-shadow:none}.rail-die.reserved{outline:none}
  .rail-count{font-size:9px;color:#dce5f2;text-align:center;white-space:nowrap}
  .dice-prep-backdrop{position:fixed;inset:0;z-index:180;background:#05080de8;display:none;align-items:center;justify-content:center;padding:12px}
  .dice-prep-backdrop.open{display:flex}.dice-prep-card{width:min(96vw,620px);max-height:90vh;overflow:auto;background:#1a2030;border:1px solid #71809a;border-radius:17px;padding:14px;box-shadow:0 20px 80px #000e}
@@ -1399,9 +1399,11 @@ renderActions=function(){
   if(!rail.isConnected)return;
   const all=Array.isArray(dice)?dice:[];
   const usable=typeof actionDice==='function'?actionDice():[];
+  const usableIds=new Set(usable.map(d=>d.id));
   rail.innerHTML=`<div class="rail-count">${usable.length} DISP.</div>`+all.map(d=>{
-   const used=spentDice?.has(d.id);const reserved=d.combo!==null;
-   return `<div class="rail-die ${d.color} ${used?'spent':''} ${reserved?'reserved':''}" title="D${d.id} · ${d.color} · ${d.value??'sin lanzar'}">${d.value??'·'}</div>`;
+   const used=spentDice?.has(d.id);const available=usableIds.has(d.id);
+   const state=used?'spent':available?'available':'dimmed';
+   return `<div class="rail-die ${d.color} ${state}" title="D${d.id} · ${d.color} · ${d.value??'sin lanzar'} · ${used?'gastado':available?'disponible':'no disponible'}">${d.value??'·'}</div>`;
   }).join('');
  }
  const oldRenderDice=renderDice;renderDice=function(){oldRenderDice();refreshRail();};
