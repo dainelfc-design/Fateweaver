@@ -1223,7 +1223,7 @@ function resolveConfiguredCombat(pos,attacks,defIds,shieldId){
  if(physical.length&&physicalAttack<=enemy.defense&&magicDamage===0)return {ok:false,msg:'Ataque físico combinado '+physicalAttack+': no supera la armadura '+enemy.defense+'.'};
  const physicalDamage=physical.length&&physicalAttack>enemy.defense?physical.length:0,damage=physicalDamage+magicDamage;
  const maxDie=Math.max(...atkIds.map(id=>dice.find(d=>d.id===id)?.value||0));
- used.forEach(consumeDie);enemy.hp=Math.max(0,enemy.hp-damage);
+ saveUndoState();used.forEach(consumeDie);enemy.hp=Math.max(0,enemy.hp-damage);
  const summary=entries.map(x=>x.mode+': '+(x.rule.magic?'daño mágico puro '+x.rule.damage:'ataque físico asignado '+(assignedValue(x.ids)+x.rule.bonus))).join('; ');
  let msg=summary+'. Daño físico: '+physicalDamage+'; daño mágico puro: '+magicDamage+'; daño total: '+damage+'.';
  if(enemy.hp<=0){enemy.hp=0;enemy.defeated=true;enemy.active=false;if(pos===currentPos){combatLock=false;pendingTrap=null}activeCombat=null;msg+=' Enemigo derrotado.';logAction(msg);draw();renderActions();return {ok:true,msg}}
