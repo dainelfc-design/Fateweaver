@@ -47,10 +47,11 @@ Buscar es una interacción que permite recuperar equipo de la pila de descarte d
 
 ### Teletransportación
 
-- Agota un dado de cualquier color con valor 3 o menos para teletransportarte a cualquier habitación revelada.
-- No se puede elegir como destino una habitación que no esté revelada ni la misma habitación desde la que se inicia la teletransportación.
+- Agota un dado de cualquier color con valor 3 o menos para teletransportarte a cualquier habitación cuyo estado sea **revelada**.
+- No se puede elegir como destino la habitación que contiene el portal desde el que se inicia la teletransportación.
+- Se puede elegir una habitación que contenga cualquier cantidad de enemigos.
 - Si el destino tiene una trampa activa, se resuelve la prueba de esa trampa.
-- Si el destino tiene cualquier enemigo, se entra automáticamente en combate.
+- Si el destino tiene uno o más enemigos, se entra automáticamente en combate. Si hay varios enemigos en esa habitación, el jugador elige con cuál enfrentarse; ese será el enemigo con el que interactuará durante ese turno.
 - La teletransportación no consume ni cuenta como puntos de movimiento.
 
 ### Fuente de curación
@@ -58,26 +59,30 @@ Buscar es una interacción que permite recuperar equipo de la pila de descarte d
 - Agota cualquier dado para recuperar 2 HP.
 - Si el dado agotado es rojo y tiene valor 4 o más, recupera 3 HP en su lugar.
 - Nunca se puede superar el HP máximo del jugador.
-- La interacción está siempre disponible, pero cada activación requiere pagar su coste agotando el dado correspondiente.
+- La interacción está siempre disponible. Puede utilizarse varias veces durante el mismo turno, tantas veces como dados que cumplan el requisito decida gastar el jugador. Cada activación requiere agotar el dado correspondiente.
 
 ### Previsión Lejana
 
-- Agota dos dados azules, de cualquier valor, para revelar cualquier habitación que todavía no haya sido revelada.
+- Agota dos dados azules, de cualquier valor, para revelar cualquier habitación que todavía no haya sido revelada, sin importar su ubicación.
 - Si la habitación revelada contiene un enemigo, se genera un enemigo aleatorio en la posición de esa habitación.
-- Si la habitación revelada contiene una trampa, se resuelve como una habitación con una trampa activa que no ha sido desactivada: se aplica la prueba de activación correspondiente.
+- Si la habitación revelada contiene una trampa, no se realiza su prueba de activación al revelarla. La trampa queda activa y deberá resolverse normalmente si el jugador entra posteriormente en esa habitación.
+- Las interacciones normales de la habitación quedan disponibles cuando el jugador la visite.
+- Esta interacción revela habitaciones a cualquier distancia; funciona como la acción de Previsión para revelar una habitación adyacente, pero no está limitada a habitaciones adyacentes.
 
 ### Destino Mortal
 
 - Agota dos dados cualesquiera con valor 4 o más cada uno para eliminar a un enemigo normal que esté activo en cualquier habitación.
 - Al eliminarlo, el jugador obtiene la recompensa correspondiente por derrotarlo.
 - No puede utilizarse contra enemigos de élite ni contra el Juez.
-- Solo elimina a un enemigo. Si hay varios enemigos en la misma habitación, el jugador elige cuál es el objetivo.
+- Solo elimina a un enemigo por activación. Si hay varios enemigos en la misma habitación, el jugador elige cuál es el objetivo.
+- Puede utilizarse varias veces durante el mismo turno, siempre que el jugador pueda pagar el coste de cada activación.
 
 ### Convertidor de destino
 
 - Paga 2 HP para relanzar uno de tus dados agotados y activarlo con el nuevo valor obtenido.
 - Puede utilizarse incluso sobre un dado que no haya formado parte de una combinación al comienzo del turno.
-- No se puede utilizar si al jugador le quedan 2 HP o menos.
+- No se puede utilizar si al jugador le quedan 2 HP o menos antes de pagar el coste.
+- Puede utilizarse varias veces durante el mismo turno, siempre que el jugador tenga HP suficiente para pagar cada activación.
 
 ### Forzar destino
 
@@ -85,13 +90,15 @@ Buscar es una interacción que permite recuperar equipo de la pila de descarte d
 - La interacción no se puede realizar si la pila de equipos no descubiertos está vacía o contiene una sola carta.
 - Equipar el equipo elegido es opcional. El jugador puede descartarlo y conservar el equipo que ya tiene.
 - Si decide equiparlo y el espacio correspondiente está ocupado, debe descartar el equipo que ocupa ese espacio para poder colocar el nuevo.
-- El jugador también puede optar por descartar ambos equipos revelados, sin equipar ninguno.
+- El jugador puede decidir descartar ambos equipos revelados sin equipar ninguno, sin necesidad de comprobar si tiene espacios disponibles.
+- Cuando la pila de equipos no descubiertos se agota, permanece agotada. No se vuelve a barajar ni reponer; las cartas de equipo estarán en la pila de descarte y podrán recuperarse mediante la interacción Buscar.
 
 ### Revertir el destino
 
 - Agota dos dados cualesquiera con valor 4 o más cada uno para retroceder el marcador del track de tiempo un espacio.
-- Esta acción retrocede el marcador de turno, pero no deshace la tirada ni obliga a volver a lanzar los dados.
-- Si el espacio al que se retrocede contiene un evento de generación o activación, ese evento se ejecuta.
+- Esta acción retrocede el marcador de turno, pero no deshace la tirada ni obliga a volver a lanzar los dados. El jugador permanece en el mismo turno en curso.
+- El estado del jugador no se modifica al retroceder: conserva sus HP, XP, dados, equipo y demás estados actuales.
+- Si el espacio al que se retrocede contiene un evento de generación o activación, ese evento se ejecuta nuevamente. Por ejemplo, si en ese turno se había generado un enemigo, se genera otro enemigo; si correspondía activar enemigos, el evento de activación se vuelve a ejecutar.
 - Si al retroceder se vuelve a un turno anterior al que activó un fortalecimiento, el fortalecimiento activo pasa a ser el que corresponda al último fortalecimiento activo anterior en el track.
 - Si el espacio al que se retrocede está marcado como un evento de fortalecimiento, no se activa un fortalecimiento nuevo por ese retroceso. El fortalecimiento global siempre comprueba cuál es el último fortalecimiento activo señalado en el track.
 
