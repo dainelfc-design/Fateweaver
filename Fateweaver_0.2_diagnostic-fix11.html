@@ -2391,10 +2391,10 @@ renderActions=function(){
       let chosen=null,healed=playerHP;
       addDieButtons(diceBox,actionDice(),d=>{
         chosen=d;
-        const amount=2;
+        const amount=2+(d.color==='red'?1:0);
         healed=Math.min(maxHealth,playerHP+amount);
         const restored=healed-playerHP;
-        preview.innerHTML=`<div class="fw30-heal-preview"><span>${playerHP}/${maxHealth}</span><span>→</span><strong>${healed}/${maxHealth}</strong></div><p>Este dado recuperará <b>${restored} HP</b>'.'</p>`;
+        preview.innerHTML=`<div class="fw30-heal-preview"><span>${playerHP}/${maxHealth}</span><span>→</span><strong>${healed}/${maxHealth}</strong></div><p>Este dado recuperará <b>${restored} HP</b>${d.color==='red'?' (incluye +1 por dado rojo)':''}.</p>`;
         confirm.disabled=false;confirm.textContent=`Confirmar curación · gastar D${d.id}`;
       });
       confirm.onclick=()=>{
