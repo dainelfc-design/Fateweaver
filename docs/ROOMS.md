@@ -31,9 +31,19 @@ La selección aleatoria de habitaciones debe seleccionar fichas completas. Las e
 ## Reglas generales de las interacciones
 
 - **Habitaciones con trampas:** la interacción principal es la activación de la trampa indicada en la ficha. La interacción secundaria siempre es intentar desactivar esa misma trampa.
-- **Habitaciones con enemigos:** la interacción principal consiste en sacar un enemigo aleatorio de la pila de enemigos y activarlo en la posición de esa habitación. La habitación no determina qué enemigo aparece. La interacción secundaria queda identificada como interacción de enemigo por definir.
-- **Habitaciones de solo interacción:** tienen una interacción principal por definir y no tienen interacción secundaria.
+- **Habitaciones con enemigos:** la interacción principal consiste en sacar un enemigo aleatorio de la pila de enemigos y activarlo en la posición de esa habitación. La habitación no determina qué enemigo aparece. La interacción secundaria de todas estas habitaciones es **Buscar**.
+- **Habitaciones de solo interacción:** tienen una interacción principal propia. No tienen interacción secundaria.
 - Una habitación conserva sus propiedades aunque no sea seleccionada para una partida.
+
+## Interacciones
+
+### Buscar
+
+Buscar es una interacción que permite recuperar equipo de la pila de descarte de equipo.
+
+- El jugador agota un dado para tomar una carta de equipo de la pila de descarte de equipo y equiparla en un espacio disponible.
+- Si no hay un espacio disponible para ese equipo, el jugador debe descartar el equipo que tenga equipado ocupando el espacio correspondiente para poder equipar el nuevo equipo.
+- El equipo recuperado debe quedar equipado; no se toma para mantenerlo sin equipar.
 
 ## Trampas
 
@@ -82,7 +92,7 @@ Las siguientes fichas constituyen el catálogo fijo de habitaciones normales. Lo
 - **Entrada norte:** No
 - **Entrada este:** Sí
 - **Entrada oeste:** No
-- **Interacción principal:** Interacción por definir.
+- **Interacción principal:** Buscar.
 - **Interacción secundaria:** Ninguna.
 
 ### Habitación 3 — Vestíbulo del Guardián Errante
@@ -92,7 +102,7 @@ Las siguientes fichas constituyen el catálogo fijo de habitaciones normales. Lo
 - **Entrada este:** No
 - **Entrada oeste:** Sí
 - **Interacción principal:** Sacar un enemigo aleatorio de la pila de enemigos y activarlo en la posición de esta habitación.
-- **Interacción secundaria:** Interacción de enemigo por definir.
+- **Interacción secundaria:** Buscar.
 
 ### Habitación 4 — Sala de las Voces
 
@@ -119,7 +129,7 @@ Las siguientes fichas constituyen el catálogo fijo de habitaciones normales. Lo
 - **Entrada este:** Sí
 - **Entrada oeste:** No
 - **Interacción principal:** Sacar un enemigo aleatorio de la pila de enemigos y activarlo en la posición de esta habitación.
-- **Interacción secundaria:** Interacción de enemigo por definir.
+- **Interacción secundaria:** Buscar.
 
 ### Habitación 7 — Cámara del Derrumbe
 
@@ -146,7 +156,7 @@ Las siguientes fichas constituyen el catálogo fijo de habitaciones normales. Lo
 - **Entrada este:** Sí
 - **Entrada oeste:** Sí
 - **Interacción principal:** Sacar un enemigo aleatorio de la pila de enemigos y activarlo en la posición de esta habitación.
-- **Interacción secundaria:** Interacción de enemigo por definir.
+- **Interacción secundaria:** Buscar.
 
 ### Habitación 10 — Cámara de las Púas
 
@@ -173,7 +183,7 @@ Las siguientes fichas constituyen el catálogo fijo de habitaciones normales. Lo
 - **Entrada este:** Sí
 - **Entrada oeste:** Sí
 - **Interacción principal:** Sacar un enemigo aleatorio de la pila de enemigos y activarlo en la posición de esta habitación.
-- **Interacción secundaria:** Interacción de enemigo por definir.
+- **Interacción secundaria:** Buscar.
 
 ### Habitación 13 — Sala del Destino Inestable
 
@@ -191,7 +201,7 @@ Las siguientes fichas constituyen el catálogo fijo de habitaciones normales. Lo
 - **Entrada este:** Sí
 - **Entrada oeste:** No
 - **Interacción principal:** Sacar un enemigo aleatorio de la pila de enemigos y activarlo en la posición de esta habitación.
-- **Interacción secundaria:** Interacción de enemigo por definir.
+- **Interacción secundaria:** Buscar.
 
 ### Habitación 15 — Cámara de la Roca Rodante
 
@@ -227,7 +237,7 @@ Las siguientes fichas constituyen el catálogo fijo de habitaciones normales. Lo
 - **Entrada este:** Sí
 - **Entrada oeste:** Sí
 - **Interacción principal:** Sacar un enemigo aleatorio de la pila de enemigos y activarlo en la posición de esta habitación.
-- **Interacción secundaria:** Interacción de enemigo por definir.
+- **Interacción secundaria:** Buscar.
 
 ### Habitación 19 — Sala del Silencio
 
