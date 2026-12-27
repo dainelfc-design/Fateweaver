@@ -192,8 +192,8 @@ button:hover{border-color:var(--gold);filter:brightness(1.1)}button:disabled{opa
         <h2>Estado de la partida</h2>
         <div class="stat"><span>Acciones de movimiento</span><strong id="turnCount">0</strong></div>
         <div class="stat"><span>Habitaciones reveladas</span><strong id="count">1 / 16</strong></div>
-        <div class="stat"><span>Habitaciones normales elegidas</span><strong>12 / 20</strong></div>
-        <div class="stat"><span>Objetivos</span><strong>0 / 3</strong></div>
+        <div class="stat"><span>Habitaciones normales elegidas</span><strong>13 / 20</strong></div>
+        <div class="stat"><span>Objetivos</span><strong>0 / 2</strong></div>
         <div class="stat"><span>Habitaciones ocultas sin acceso</span><strong id="blocked">—</strong></div>
         <p class="small" id="status">La cámara del Juez está descubierta. Selecciona una habitación azul para explorar.</p>
       </section>
@@ -1762,7 +1762,7 @@ renderActions=function(){
     }
     if(activationTurns.includes(t))doEnemyMovement();
     if(t===13)spawnJudge();
-    if(t>=13&&t<=18&&judgeRevealed)moveJudgeAndAttack(t);
+    if(!gameEnded&&t>=13&&t<=18&&judgeRevealed)moveJudgeAndAttack(t);
    }
   }finally{logAction=previousLogAction;}
   __fwTurnStartSummary={turn:t,events};
@@ -1890,7 +1890,7 @@ renderActions=function(){
   $('setupBackdrop')?.classList.remove('open');
   if(typeof refreshObjectiveUI==='function')refreshObjectiveUI();
   const track=$('objectivePanelV21')?.querySelector('.turn-track-v21');
-  const trackHTML=track?track.outerHTML:'<p class="small">El track de 20 turnos comienza en la casilla 1.</p>';
+  const trackHTML=track?track.outerHTML:'<p class="small">El track de 19 posiciones comienza en la casilla 1.</p>';
   const el=ensureStoryBackdrop();
   el.innerHTML=`<div class="fate-story-card"><div class="fate-story-kicker">La mazmorra te espera</div><h2>¡El tiempo vuela en la mazmorra!</h2><p>Intenta cumplir los objetivos para debilitar al Juez mientras derrotas a tus enemigos.</p><p>No los dejes acumularse, pues si varios se activan y consiguen alcanzarte, te dolerá.</p><div class="fate-track-preview"><h3>TRACK DE OBJETIVOS · TURNO INICIAL</h3>${trackHTML}<p class="small" style="text-align:center;margin:9px 0 0">El track está en su posición inicial. No avanza hasta que termines tu primer turno.</p></div><p><b>Buena suerte, y que venzas al destino.</b></p><button class="primary" id="fateDungeonContinue">Comenzar aventura · Lanzar dados</button></div>`;
   el.classList.add('open');
