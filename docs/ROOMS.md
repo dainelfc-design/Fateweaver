@@ -43,8 +43,17 @@ Cada trampa tiene una prueba que se resuelve al activarse y una interacción ind
 | Derrumbe | Cualquier dado con valor 4 o más. | Supera la prueba. | El turno termina inmediatamente, sin importar cuántos dados queden. | Cualquier dado con valor 4 o más. |
 | Inestabilidad del destino | Cualquier dado con valor 4 o más. | Supera la prueba. | Sufre 3 de daño o agota 2 dados cualesquiera. | Cualquier dado con valor 5 o más. |
 
+### Reglas generales de las trampas
+
+- Si el jugador supera la prueba de activación, evita la consecuencia negativa de esa activación, pero la trampa permanece activa.
+- Si la trampa no ha sido desactivada, volver a entrar en esa habitación obliga al jugador a enfrentar nuevamente la prueba de la trampa.
+- La interacción para desactivar la trampa es independiente de la prueba de activación.
+- Cada trampa solo puede desactivarse una vez.
+- Cuando el jugador consigue desactivar una trampa, obtiene como recompensa un objeto o experiencia.
+- Una vez desactivada, la trampa deja de activarse al entrar en la habitación y ya no ofrece ninguna interacción. No se puede volver a intentar desactivarla ni obtener otra recompensa de ella.
+
 ### Notas de reglas
 
 - En las trampas de Dardos, Bola de fuego y Roca rodante, el color indicado permite superar la prueba con cualquier valor; los otros colores requieren un valor de 4 o más.
 - En la Inestabilidad del destino, el jugador elige entre recibir 3 de daño o agotar 2 dados cualesquiera cuando falla la prueba.
-- La desactivación es una interacción separada de la prueba de activación y requiere cumplir el dado y valor indicados en la tabla.
+- La recompensa por desactivar una trampa se obtiene una sola vez, al conseguir desactivarla.
