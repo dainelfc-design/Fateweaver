@@ -1679,7 +1679,7 @@ renderActions=function(){
   return null;
  }
  function doEnemyMovement(){
-  const entries=Object.keys(enemyState).map(Number).filter(p=>!!liveEnemyAt(p)&&!enemyState[p].isJudge),processed=new Set(),attacks=[];
+  const entries=Object.keys(enemyState).map(Number).filter(p=>!!liveEnemyAt(p)&&enemyState[p].active&&!enemyState[p].isJudge),processed=new Set(),attacks=[];
   entries.forEach(origin=>{
    if(processed.has(origin))return;let pos=origin,e=liveEnemyAt(pos);if(!e)return;processed.add(origin);e.active=true;
    let attack=enemyAttackFrom(pos,e),steps=0;
@@ -1690,6 +1690,7 @@ renderActions=function(){
    if(attack){const damage=Math.max(0,Number(attack.damage)||0);playerHP=Math.max(0,playerHP-damage);attacks.push(`${e.kind||'Enemigo'} ejecuta una emboscada ${attack.type==='melee'?'cuerpo a cuerpo':attack.type==='distance'?'a distancia':'mágica'}: ${damage} de daño. Ignora completamente la armadura; no hay defensa.`);}
   });
   attacks.forEach(logAction);if(attacks.length)logAction(`Salud actual: ${playerHP}/${maxHealth}. Los ataques de emboscada no permiten defensa.`);
+  if(playerHP<=0&&!gameEnded){gameEnded=true;logAction('El Fateweaver ha caído. La partida termina en derrota.');refreshObjectiveUI();}
   draw();renderActions();if(typeof refreshRail==='function')refreshRail();
  }
  let __fwTurnStartSummary=null;
@@ -1721,7 +1722,7 @@ renderActions=function(){
    if(path&&path.length>1){
     for(let i=1;i<path.length&&steps<(Number(e.movement)||0);i++){
      const next=path[i],blocker=enemyState[next];
-     if(blocker&&!blocker.defeated)break;
+     if(blocker&&!blocker.defeated&&blocker.active)break;
      delete enemyState[judgePos];judgePos=next;enemyState[judgePos]=e;steps++;
      attack=judgeAttackFrom(judgePos,e);if(attack)break;
     }
@@ -1837,9 +1838,12 @@ renderActions=function(){
   refreshObjectiveUI();draw();renderActions();
  };
  window.__fwPlayerDefeated=function(){
+  if(gameEnded)return;
   gameEnded=true;logAction('El Fateweaver ha caído. La partida termina en derrota.');
   refreshObjectiveUI();draw();renderActions();
  };
+ const resolveTrapBeforeJudge=resolveTrap;
+ resolveTrap=function(){resolveTrapBeforeJudge();if(playerHP<=0)window.__fwPlayerDefeated?.();};
  // Rebuild the currently displayed map using the corrected catalog immediately.
  makeDeck();baseResetExplorationV21();resetActionState();resetObjectiveState();
  // Ensure existing controls use the updated functions.
