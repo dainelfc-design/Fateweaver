@@ -1007,7 +1007,7 @@ window.__fw27UI=window.__fw27UI||{};window.__fw27UI.closeModal=closeModal;
   let preview='Asigna dados a una o varias armas.';
   if(invalid)preview=invalid.rule.msg||'El enemigo está fuera del alcance.';
   else if(allRules.length){
-   preview='Ataque físico combinado: '+physicalAttack+' − defensa '+e.defense+' = daño físico '+physicalDamage+'. Daño mágico puro: '+magicDamage+'. Daño total: '+totalDamage+'. HP restante: '+Math.max(0,e.hp-totalDamage)+'/'+(e.maxHP||e.hp)+'.';
+   preview='Ataque físico combinado: '+physicalAttack+' − defensa '+e.defense+' = daño físico '+physicalDamage+(redPhysicalBonus?' (incluye +1 por dado rojo)':'')+'. Daño mágico puro: '+magicDamage+'. Daño total: '+totalDamage+'. HP restante: '+Math.max(0,e.hp-totalDamage)+'/'+(e.maxHP||e.hp)+'.';
    if(physical.length&&!physicalValid)preview+=' El ataque físico no supera la defensa; solo se aplicará el daño mágico.';
   }
   const valid=allRules.length>0&&!invalid&&(!physical.length||physicalValid||magicDamage>0);
@@ -1245,12 +1245,12 @@ function resolveConfiguredCombat(pos,attacks,defIds,shieldId){
  const greenDefenseBonus=defIds.some(id=>dice.find(d=>d.id===id)?.color==='green')?1:0;
  saveUndoState();used.forEach(consumeDie);enemy.hp=Math.max(0,enemy.hp-damage);
  const summary=entries.map(x=>x.mode+': '+(x.rule.magic?'daño mágico puro '+x.rule.damage:'ataque físico asignado '+(assignedValue(x.ids)+x.rule.bonus))).join('; ');
- let msg=summary+'. Daño físico: '+physicalDamage+'; daño mágico puro: '+magicDamage+'; daño total: '+damage+'.';
+ let msg=summary+'. Daño físico: '+physicalDamage+(redPhysicalBonus?' (incluye +1 por dado rojo)':'')+'; daño mágico puro: '+magicDamage+'; daño total: '+damage+'.';
  if(enemy.hp<=0){enemy.hp=0;enemy.defeated=true;enemy.active=false;if(pos===currentPos){combatLock=false;pendingTrap=null}activeCombat=null;msg+=' Enemigo derrotado.';logAction(msg);draw();renderActions();return {ok:true,msg}}
  const magicOnly=physical.length===0,counter=(magicOnly?enemy.counterMagic:enemy.counterMelee)+maxDie,armor=(defIds.length?assignedValue(defIds):0)+(shieldId?(dice.find(d=>d.id===shieldId)?.value||0):0)+greenDefenseBonus,hit=Math.max(0,counter-armor);
  playerHP=Math.max(0,playerHP-hit);
  if(magicOnly&&!neighbors(pos).some(n=>n.pos===currentPos&&connectedTo(pos,currentPos,cells[pos].rotation)))msg+=' El enemigo no tiene línea de visión y no contraataca.';
- else msg+=' Contraataque '+counter+'; defensa '+armor+'; recibes '+hit+' de daño.';
+ else msg+=' Contraataque '+counter+'; defensa '+armor+(greenDefenseBonus?' (incluye +1 por dado verde)':'')+'; recibes '+hit+' de daño.';
  activeCombat=null;logAction(msg);renderActions();draw();return {ok:true,msg};
 }
 
