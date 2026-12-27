@@ -13,12 +13,38 @@ El conjunto disponible contiene 20 cartas de habitaciones normales. Su distribuc
 | 4 | Norte + Sur + Este + Oeste | 8 |
 | **Total** | | **20** |
 
-### Resumen
+## Distribución por tipo de habitación
 
-- 4 habitaciones tienen 2 entradas.
-- 8 habitaciones tienen 3 entradas.
-- 8 habitaciones tienen 4 entradas.
-- Se contabilizan 5 configuraciones distintas de orientación.
+La distribución aprobada de los 20 espacios es:
 
-Esta sección registra únicamente la distribución física de las entradas. Los nombres, efectos al revelar, interacciones y demás reglas de cada habitación se documentarán en sus fichas individuales conforme sean definidas.
+| Entradas y orientación | Trampas | Enemigos | Solo interacción | Total |
+|---|---:|---:|---:|---:|
+| Sur + Este (2 entradas) | 1 | 0 | 1 | 2 |
+| Sur + Oeste (2 entradas) | 0 | 1 | 1 | 2 |
+| Norte + Este + Oeste (3 entradas) | 1 | 1 | 2 | 4 |
+| Sur + Norte + Este (3 entradas) | 1 | 2 | 1 | 4 |
+| Norte + Sur + Este + Oeste (4 entradas) | 3 | 2 | 3 | 8 |
+| **Total** | **6** | **6** | **8** | **20** |
 
+- **Trampas (6):** su interacción consiste en intentar desactivarlas.
+- **Enemigos (6):** sus interacciones específicas quedan pendientes de definición.
+- **Solo interacción (8):** sus efectos e interacciones quedan pendientes de definición.
+
+## Trampas
+
+Cada trampa tiene una prueba que se resuelve al activarse y una interacción independiente para intentar desactivarla. Superar la prueba de activación no implica que la trampa quede desactivada.
+
+| Trampa | Prueba para superar la activación | Éxito | Fallo | Dado para desactivar |
+|---|---|---|---|---|
+| Dardos | Un dado verde de cualquier valor, o un dado de cualquier otro color con valor 4 o más. | Supera la prueba. | Sufre 3 de daño. | Un dado verde con valor 4 o más. |
+| Bola de fuego | Un dado azul de cualquier valor, o un dado de cualquier color con valor 4 o más. | Supera la prueba. | Sufre 3 de daño. | Un dado azul con valor 4 o más. |
+| Roca rodante | Un dado rojo de cualquier valor, o un dado de cualquier color con valor 4 o más. | Supera la prueba. | Sufre 3 de daño. | Un dado rojo con valor 4 o más. |
+| Foso de púas | Un dado de cualquier color con valor 4 o más. | Supera la prueba. | Sufre 2 de daño. | Cualquier dado con valor 5 o más. |
+| Derrumbe | Cualquier dado con valor 4 o más. | Supera la prueba. | El turno termina inmediatamente, sin importar cuántos dados queden. | Cualquier dado con valor 4 o más. |
+| Inestabilidad del destino | Cualquier dado con valor 4 o más. | Supera la prueba. | Sufre 3 de daño o agota 2 dados cualesquiera. | Cualquier dado con valor 5 o más. |
+
+### Notas de reglas
+
+- En las trampas de Dardos, Bola de fuego y Roca rodante, el color indicado permite superar la prueba con cualquier valor; los otros colores requieren un valor de 4 o más.
+- En la Inestabilidad del destino, el jugador elige entre recibir 3 de daño o agotar 2 dados cualesquiera cuando falla la prueba.
+- La desactivación es una interacción separada de la prueba de activación y requiere cumplir el dado y valor indicados en la tabla.
