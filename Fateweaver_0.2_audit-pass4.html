@@ -822,7 +822,7 @@ newGame();
    'Esqueleto Mago':{hp:1,defense:3,counterMelee:1,counterRange:1,counterMagic:2,movement:2,range:3,rangeType:'magic'}
   };
   const d=defs[kind]||defs['Esqueleto Guerrero'];
-  enemyState[pos]={...d,maxHP:d.hp,active:true,defeated:false,kind};
+  enemyState[pos]={...d,maxHP:d.hp,baseDefense:d.defense,baseCounterMelee:d.counterMelee,baseCounterRange:d.counterRange,baseCounterMagic:d.counterMagic,active:true,defeated:false,kind};
  }
  function ensureEnemy(pos){if(cells[pos]?.roomKind==='enemy')makeEnemy(pos);return liveEnemyAt(pos)}
  const oldReset=resetActionState;
@@ -1394,19 +1394,19 @@ renderActions=function(){
   const d=dice.find(x=>x.id===Number(sel.value));if(!d||!actionDice().some(x=>x.id===d.id))return;
   if(type==='Fuente de Curación'){
    if(playerHP>=maxHealth){openModal(`<h2>Fuente de Curación</h2><p>Tu salud ya está completa (${playerHP}/${maxHealth}). No necesitas utilizar la fuente ni gastar un dado.</p><button class="primary" id="healClose">Entendido</button>`);$('healClose').onclick=closeModal;return;}
-   const before=playerHP,after=Math.min(maxHealth,before+2),restored=after-before;
-   openModal(`<h2>Fuente de Curación</h2><p>Salud actual: <strong>${before}/${maxHealth}</strong></p><p>Al gastar D${d.id} (${d.color}, valor ${d.value}), recuperarás hasta 2 HP:</p><div class="heal-preview"><span>${before}/${maxHealth}</span><span aria-hidden="true">→</span><strong>${after}/${maxHealth}</strong></div><p>Recuperarás ${restored} puntos de salud. ¿Confirmas?</p><button class="primary" id="healConfirm">Confirmar curación · gastar D${d.id}</button><button id="healCancel">Cancelar</button>`);
-   $('healConfirm').onclick=()=>{saveUndoState();if(!consumeDie(d.id))return;playerHP=after;logAction(`Fuente de Curación: D${d.id} consumido. ¡Curación completa! Salud ${playerHP}/${maxHealth}.`);closeModal();renderActions();refreshRail();};$('healCancel').onclick=closeModal;return;
+   const before=playerHP,after=maxHealth,restored=after-before;
+   openModal(`<h2>Fuente de Curación</h2><p>Salud actual: <strong>${before}/${maxHealth}</strong></p><p>Al gastar D${d.id} (${d.color}, valor ${d.value}), recuperarás toda tu salud:</p><div class="heal-preview"><span>${before}/${maxHealth}</span><span aria-hidden="true">→</span><strong>${after}/${maxHealth}</strong></div><p>Recuperarás ${restored} puntos de salud. ¿Confirmas?</p><button class="primary" id="healConfirm">Confirmar curación · gastar D${d.id}</button><button id="healCancel">Cancelar</button>`);
+   $('healConfirm').onclick=()=>{if(!consumeDie(d.id))return;playerHP=maxHealth;cells[currentPos].interactionDone=true;logAction(`Fuente de Curación: D${d.id} consumido. ¡Curación completa! Salud ${playerHP}/${maxHealth}.`);closeModal();renderActions();refreshRail();};$('healCancel').onclick=closeModal;return;
   }
   if(type==='Portal de Teletransporte'){
-   if(interactionBusyV20)return;
+   if(interactionBusyV20||cells[currentPos].interactionDone)return;
    interactionBusyV20=true;
-   saveUndoState();if(!consumeDie(d.id)){interactionBusyV20=false;return;}
-   teleportMode=true;
+   if(!consumeDie(d.id)){interactionBusyV20=false;return;}
+   cells[currentPos].interactionDone=true;teleportMode=true;
    logAction(`Portal activado en habitación ${currentPos}: D${d.id} consumido. Selecciona un destino azul.`);
    interactionBusyV20=false;showPortalDestinationPickerV20();renderActions();refreshRail();return;
   }
-  saveUndoState();const oldInteract=interactRoomLegacyV20;if(oldInteract)oldInteract();
+  const oldInteract=interactRoomLegacyV20;if(oldInteract)oldInteract();
  };
  // End-turn shortcut availability and initial preparation state.
  const originalRenderSelectionV18=renderSelection;renderSelection=function(){originalRenderSelectionV18();refreshRail();$('quickEnd').disabled=dicePhase!=='actions'||!canEndTurn()};
@@ -1478,9 +1478,9 @@ renderActions=function(){
   setObjectiveRooms();Object.values(cells).forEach(c=>{c.interactionDone=false;c.trapDone=false;c.trapAttempted=false;c.trapAvoided=false;});setEnemyStrength();refreshObjectiveUI();
  }
  function setEnemyStrength(){
-  Object.values(enemyState||{}).forEach(e=>{if(!e)return;e.baseDefense=e.baseDefense??4;e.baseCounterMelee=e.baseCounterMelee??2;e.baseCounterRange=e.baseCounterRange??1;e.baseCounterMagic=e.baseCounterMagic??1;e.defense=e.baseDefense+enemyStrength;e.counterMelee=e.baseCounterMelee+enemyStrength;e.counterRange=e.baseCounterRange+enemyStrength;e.counterMagic=e.baseCounterMagic+enemyStrength;});
+  Object.values(enemyState||{}).forEach(e=>{if(!e)return;const base=enemyArchetypes[e.kind]||enemyArchetypes['Esqueleto Guerrero'];e.baseDefense=e.baseDefense??base.defense;e.baseCounterMelee=e.baseCounterMelee??base.counterMelee;e.baseCounterRange=e.baseCounterRange??base.counterRange;e.baseCounterMagic=e.baseCounterMagic??base.counterMagic;e.defense=e.baseDefense+enemyStrength;e.counterMelee=e.baseCounterMelee+enemyStrength;e.counterRange=e.baseCounterRange+enemyStrength;e.counterMagic=e.baseCounterMagic+enemyStrength;});
  }
- resetActionState=function(){baseResetActionStateV21();Object.values(enemyState||{}).forEach(e=>{if(e){e.baseDefense=4;e.baseCounterMelee=2;e.count=1;e.defense=4+enemyStrength;e.counterMelee=2+enemyStrength;}});};
+ resetActionState=function(){baseResetActionStateV21();Object.values(enemyState||{}).forEach(e=>{if(!e)return;const base=enemyArchetypes[e.kind]||enemyArchetypes['Esqueleto Guerrero'];e.baseDefense=base.defense;e.baseCounterMelee=base.counterMelee;e.baseCounterRange=base.counterRange;e.baseCounterMagic=base.counterMagic;e.defense=base.defense+enemyStrength;e.counterMelee=base.counterMelee+enemyStrength;e.counterRange=base.counterRange+enemyStrength;e.counterMagic=base.counterMagic+enemyStrength;e.movement=base.movement;e.range=base.range;e.rangeType=base.rangeType;e.count=1;});};
  const saveUndoBaseV21=saveUndoState;
  saveUndoState=function(){saveUndoBaseV21();const snap=undoStack[undoStack.length-1];if(snap)snap.objectiveStateV21={gameTurn,gameEnded,enemyStrength,activeObjective,carriedRelic,seals,objectives:JSON.parse(JSON.stringify(objectives))};};
  const undoBaseV21=undoLastAction;
@@ -2254,6 +2254,7 @@ renderActions=function(){
       addDieButtons(diceBox,actionDice(),d=>{chosen=d;confirm.disabled=false;});
       confirm.onclick=()=>{
         if(!chosen||!actionDice().some(x=>x.id===chosen.id))return;
+        saveUndoState();
         let sel=$('interactDie');
         if(!sel){sel=document.createElement('select');sel.id='interactDie';sel.style.display='none';document.body.appendChild(sel);}
         sel.innerHTML=`<option value="${chosen.id}" selected>D${chosen.id}</option>`;sel.value=String(chosen.id);
@@ -2350,9 +2351,6 @@ renderActions=function(){
 </script>
 <script>
 /* Fateweaver audit pass 3 · enemigos tipados, defensa real, movimiento restante y Undo del track. */
-</script>
-<script>
-/* Fateweaver audit pass 4 · Fuente +2 y Portal reutilizable. */
 </script>
 </body>
 </html>
