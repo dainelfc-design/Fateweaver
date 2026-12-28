@@ -853,7 +853,7 @@ newGame();
  const oldReset=resetActionState;
  resetActionState=function(){oldReset();enemyState={};enemySpawned={};Object.keys(cells).forEach(k=>{if(revealed.has(Number(k))&&cells[k].roomKind==='enemy')makeEnemy(Number(k))});pendingFightChoice=false;combatDisengaged=false;turnChoice.classList.remove('open')};
  const oldConfirm=confirmReveal;
- confirmReveal=function(){const pos=selected;oldConfirm();if(pos!==null&&revealed.has(pos)&&cells[pos]?.roomKind==='enemy'){const e=ensureEnemy(pos);if(e){e.active=true;combatLock=true}}draw();renderActions()};
+ confirmReveal=function(){const pos=selected,wasRevealed=pos!==null&&revealed.has(pos);oldConfirm();if(pos!==null&&revealed.has(pos)&&cells[pos]?.roomKind==='enemy'){const e=ensureEnemy(pos);if(e){e.active=true;combatLock=true;if(!wasRevealed){playerHP=Math.max(0,playerHP-1);logAction('Encuentras un enemigo al descubrir la habitación: pierdes 1 HP.')}}}draw();renderActions()};
  const oldEnemyInMelee=enemyInMelee;enemyInMelee=function(){return combatDisengaged?false:oldEnemyInMelee()};
  const oldMove=moveMeeple;
  moveMeeple=function(pos){combatDisengaged=false;if(cells[pos]?.roomKind==='enemy'&&!enemySpawned[pos])makeEnemy(pos);oldMove(pos);if(revealed.has(pos)&&cells[pos]?.roomKind==='enemy'){const e=ensureEnemy(pos);if(e&&!e.defeated){e.active=true;combatLock=true}}draw();renderActions()};
@@ -1583,7 +1583,7 @@ renderActions=function(){
   'Banshee':{hp:1,defense:5,counterMelee:1,counterRange:2,counterMagic:2,movement:4,range:3,rangeType:'distance'},
   'Brujo Corrupto':{hp:1,defense:4,counterMelee:1,counterRange:1,counterMagic:3,movement:2,range:2,rangeType:'magic'}
  };
- const deadlines={1:7,2:13,3:20};
+ const deadlines={1:7,2:20};
  function setObjectiveRooms(){
   Object.keys(cells).forEach(p=>{const c=cells[p];if(c.objectiveId)objectives[c.objectiveId].room=Number(p)});
  }
