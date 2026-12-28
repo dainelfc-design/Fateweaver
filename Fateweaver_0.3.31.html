@@ -1793,7 +1793,7 @@ renderActions=function(){
    if(id===1){activeObjective=2;if(objectives[2]?.status==='locked')objectives[2].status='active';}
    logAction(`${objectiveLabel(id)} completado: reliquia entregada al Juez. D${d.id} consumido; sello ${seals}/2 colocado.`);
    renderActions();draw();refreshObjectiveUI();if(typeof refreshRail==='function')refreshRail();
-   window.__fw27UI?.openModal?.('<h2>¡Has fortalecido el sello!</h2><p>Has colocado la reliquia en su lugar y has fortalecido el sello. Un nuevo hilo de tu destino comienza a revelarse. ¡Estás un paso más cerca de superar tu destino!</p><button type="button" class="primary" id="fwObjectiveSuccessClose">Continuar</button>');
+   window.__fw27UI?.openModal?.('<h2>¡Has fortalecido el sello!</h2><p>¡Has colocado la reliquia en su lugar y has fortalecido el sello! Un nuevo hilo de tu destino comienza a revelarse. ¡Estás un paso más cerca de superar tu destino! ¡Estás un paso más cerca de superar tu destino!</p><button type="button" class="primary" id="fwObjectiveSuccessClose">Continuar</button>');
    document.getElementById('fwObjectiveSuccessClose')?.addEventListener('click',()=>window.__fw27UI?.closeModal?.());
    return;
   }
@@ -3169,7 +3169,7 @@ renderActions=function(){
    const d=actionDice().find(x=>x.id===chosen);
    if(!canDeliverRelic()||!d||!window.__fwObjectiveBridgeV21?.deliver(id,d.id))return;
    refreshAfterObjective();
-   openModal('<h2>¡Has fortalecido el sello!</h2><p>Has colocado la reliquia en su lugar y has fortalecido el sello. Un nuevo hilo de tu destino comienza a revelarse.</p><button type="button" class="primary" id="fwObjectiveSuccessClose25">Continuar</button>');
+   openModal('<h2>¡Has fortalecido el sello!</h2><p>¡Has colocado la reliquia en su lugar y has fortalecido el sello! Un nuevo hilo de tu destino comienza a revelarse. ¡Estás un paso más cerca de superar tu destino!</p><button type="button" class="primary" id="fwObjectiveSuccessClose25">Continuar</button>');
    document.getElementById('fwObjectiveSuccessClose25')?.addEventListener('click',closeModal);
   });
  }
