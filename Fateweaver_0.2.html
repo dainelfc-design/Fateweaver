@@ -1034,9 +1034,9 @@ window.__fw27UI=window.__fw27UI||{};window.__fw27UI.closeModal=closeModal;
    if(!test.ok&&!partialMagicPair){$('ctxCombatFeedback').textContent=test.msg;return}
    activeCombat.attacks[mode].push(id);renderCombatModal();
   });
-  document.querySelectorAll('[data-attack-slot]').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('[data-attack-slot]').forEach(b=>b.onclick=ev=>{
    const [mode,index]=b.dataset.attackSlot.split(':'),i=Number(index);
-   if(activeCombat.attacks[mode]?.[i]){activeCombat.attacks[mode].splice(i,1);renderCombatModal()}
+   if(activeCombat.attacks[mode]?.[i]){activeCombat.attacks[mode].splice(i,1);renderCombatModal();ev.stopPropagation()}
   });
   $('ctxAddDef').onclick=()=>{const id=Number($('ctxDefDie').value),d=dice.find(x=>x.id===id),currentUsed=[...modes.flatMap(m=>activeCombat.attacks[m]),...activeCombat.defense,...(activeCombat.shieldDie?[activeCombat.shieldDie]:[])];if(!d||d.value>5||currentUsed.includes(id)||activeCombat.defense.length)return;activeCombat.defense.push(id);renderCombatModal()};
   if($('ctxRemoveDef'))$('ctxRemoveDef').onclick=()=>{activeCombat.defense=[];renderCombatModal()};
@@ -1121,7 +1121,7 @@ window.__fw27UI=window.__fw27UI||{};window.__fw27UI.openTrap=openTrap;
 };
  // Indicadores y clics del tablero gestionados por el enrutador único v0.1.
  const baseDraw=draw;draw=function(){baseDraw();const threat=currentThreat();const tile=document.querySelectorAll('.tile')[currentPos-1];if(tile){tile.classList.toggle('safe-current',!threat);tile.classList.toggle('current',true)}const targets=validRangedTargets();targets.forEach(pos=>{const t=document.querySelectorAll('.tile')[pos-1];if(t)t.classList.add('enemy-target')});document.querySelectorAll('.tile').forEach((t,i)=>{if(lockedNow()&&i+1!==currentPos)t.classList.remove('movable')});};
- const oldConfirmReveal=confirmReveal;confirmReveal=function(){const before=currentPos;oldConfirmReveal();if(currentPos!==before){const e=enemyFor(currentPos);if(e){e.active=true;combatLock=true;combatDisengaged=false;movementPoints=0;addLog(`Entrada en habitación ${currentPos}: enemigo activado; movimiento bloqueado. Pulsa el icono del enemigo para combatir.`)}else if(pendingTrap===currentPos){addLog(`Entrada en habitación ${currentPos}: trampa activada; movimiento bloqueado.`)}else addLog(`Meeple movido a habitación ${currentPos}.`);draw();refreshContext()}};
+ const oldConfirmReveal=confirmReveal;confirmReveal=function(){const before=currentPos,target=selected,wasRevealed=target===null?true:revealed.has(target),wasMovement=movementPlacement,hpBefore=playerHP;oldConfirmReveal();if(currentPos!==before){const e=enemyFor(currentPos);if(e){e.active=true;combatLock=true;combatDisengaged=false;movementPoints=0;if(wasMovement&&!wasRevealed&&cells[currentPos]?.roomKind==='enemy'&&playerHP<hpBefore){openSystemModal(`<h2>¡Has entrado en una habitación con un enemigo!</h2><p>Al descubrir la habitación, el enemigo te ha sorprendido y recibes <b>1 punto de daño</b>.</p><p>Salud: <b>${playerHP}/${maxHealth}</b>.</p><div class="actions"><button class="primary" id="fwDiscoveryEnemyClose">Continuar al combate</button></div>`);$('fwDiscoveryEnemyClose').onclick=closeSystemModal}}addLog(`Entrada en habitación ${currentPos}: enemigo activado; movimiento bloqueado. Pulsa el icono del enemigo para combatir.`)}else if(pendingTrap===currentPos){addLog(`Entrada en habitación ${currentPos}: trampa activada; movimiento bloqueado.`)}else addLog(`Meeple movido a habitación ${currentPos}.`);draw();refreshContext()}};
  // Fin de turno y elección del siguiente turno, sin abrir el panel general.
  const yes=$('continueFight'),no=$('leaveFight');const priorYes=yes?.onclick,priorNo=no?.onclick;if(yes)yes.onclick=()=>{if(!liveEnemyAt(currentPos))return;if(priorYes)priorYes();closeModal();if(liveEnemyAt(currentPos)){addLog('Nuevo turno: se elige continuar el combate.');openCombat(currentPos)}};
  if(no)no.onclick=()=>{if(priorNo)priorNo();closeModal();addLog('Nuevo turno: el jugador decide moverse; el enemigo permanece vivo en su habitación.');renderActions();draw()};
@@ -1369,7 +1369,7 @@ renderActions=function(){
  .available-dice-rail{position:fixed;right:8px;top:43%;transform:translateY(-50%);z-index:75;display:flex;flex-direction:column;gap:5px;padding:6px;background:#111827df;border:1px solid #61718b;border-radius:13px;box-shadow:0 6px 22px #0009;max-height:45vh;overflow:auto}
  .available-dice-rail .rail-die{width:37px;height:37px;border:1px solid #fff8;border-radius:9px;display:grid;place-items:center;font-size:18px;font-weight:900;color:#17202b}
  .rail-die.red{background:#e46b75}.rail-die.green{background:#65c18d}.rail-die.blue{background:#68a9e3}
- .rail-die.spent{opacity:.22;filter:grayscale(1);text-decoration:line-through}.rail-die.reserved{outline:2px solid #d8b45f}
+ .rail-die.available{border:2px solid var(--gold);box-shadow:0 0 0 1px #e5bd7066,0 0 9px #e5bd7044;opacity:1;filter:none}.rail-die.dimmed{opacity:.24;filter:grayscale(1) brightness(.62);border-color:#596273;box-shadow:none}.rail-die.spent{opacity:.18;filter:grayscale(1) brightness(.55);text-decoration:line-through;border-color:#596273;box-shadow:none}.rail-die.reserved{outline:none}
  .rail-count{font-size:9px;color:#dce5f2;text-align:center;white-space:nowrap}
  .dice-prep-backdrop{position:fixed;inset:0;z-index:180;background:#05080de8;display:none;align-items:center;justify-content:center;padding:12px}
  .dice-prep-backdrop.open{display:flex}.dice-prep-card{width:min(96vw,620px);max-height:90vh;overflow:auto;background:#1a2030;border:1px solid #71809a;border-radius:17px;padding:14px;box-shadow:0 20px 80px #000e}
@@ -1404,8 +1404,8 @@ renderActions=function(){
   const all=Array.isArray(dice)?dice:[];
   const usable=typeof actionDice==='function'?actionDice():[];
   rail.innerHTML=`<div class="rail-count">${usable.length} DISP.</div>`+all.map(d=>{
-   const used=spentDice?.has(d.id);const reserved=d.combo!==null;
-   return `<div class="rail-die ${d.color} ${used?'spent':''} ${reserved?'reserved':''}" title="D${d.id} · ${d.color} · ${d.value??'sin lanzar'}">${d.value??'·'}</div>`;
+   const used=spentDice?.has(d.id);const availableIds=new Set(usable.map(x=>x.id));const state=used?'spent':availableIds.has(d.id)?'available':'dimmed';
+   return `<div class="rail-die ${d.color} ${state}" title="D${d.id} · ${d.color} · ${d.value??'sin lanzar'} · ${used?'gastado':availableIds.has(d.id)?'disponible':'no disponible'}">${d.value??'·'}</div>`;
   }).join('');
  }
  const oldRenderDice=renderDice;renderDice=function(){oldRenderDice();refreshRail();};
