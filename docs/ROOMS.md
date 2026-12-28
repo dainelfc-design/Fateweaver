@@ -35,6 +35,18 @@ La selección aleatoria de habitaciones debe seleccionar fichas completas. Las e
 - **Habitaciones de solo interacción:** tienen una interacción principal propia. No tienen interacción secundaria.
 - Una habitación conserva sus propiedades aunque no sea seleccionada para una partida.
 
+## Reglas generales de combate y enemigos en habitaciones
+
+- Cuando una habitación se revela y su interacción genera un enemigo, inicialmente se genera un solo enemigo en esa posición.
+- Una habitación puede llegar a contener varios enemigos si, durante la activación, otros enemigos se desplazan y terminan su movimiento en ella. Esto también puede ocurrir en la habitación ocupada por el jugador.
+- Si el jugador comienza su turno en una habitación que contiene uno o más enemigos, debe decidir al inicio del turno si combate o si no combate.
+- **Si decide combatir**, debe seleccionar uno de los enemigos que se encuentran en su habitación y al que pueda atacar cuerpo a cuerpo o mediante un ataque mágico. No puede atacar a distancia a un enemigo que comparte su misma habitación. Si solo tiene armas a distancia equipadas, no puede iniciar el combate contra los enemigos que están en su habitación.
+- **Si decide no combatir**, puede interactuar con la habitación en la que se encuentra, si tiene una interacción disponible, y también puede moverse normalmente gastando dados de movimiento. Esta decisión inicial no le impide iniciar un combate más adelante durante el mismo turno.
+- Si el jugador interactúa con la habitación y permanece en ella, puede iniciar un combate después de resolver la interacción, seleccionando el meeple de un enemigo de esa habitación. Por ejemplo, puede utilizar la Fuente de la Vida para curarse y después iniciar un combate. Para hacerlo, debe haber elegido no combatir al comienzo del turno.
+- Si el jugador entra mediante movimiento en una habitación ocupada por uno o más enemigos, entra automáticamente en combate. El movimiento se interrumpe y debe seleccionar un enemigo al que pueda atacar con sus armas y dentro del rango correspondiente.
+- Cuando el jugador derrota a un enemigo y todavía tiene dados disponibles, puede decidir terminar el turno o continuar combatiendo contra otro enemigo. Si decide terminar el turno, pierde los dados que le queden disponibles.
+- Si decide continuar el combate, debe seleccionar otro enemigo que se encuentre en la misma habitación que el jugador o dentro del rango de ataque de sus armas. La selección debe respetar el tipo y el alcance del ataque disponible; por ejemplo, un ataque a distancia no puede dirigirse contra un enemigo que comparte la habitación del jugador.
+
 ## Interacciones
 
 ### Buscar
