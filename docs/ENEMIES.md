@@ -2,6 +2,30 @@
 
 Este documento reúne las reglas generales de activación, movimiento, ataque y recompensas de los enemigos, así como las fichas de los enemigos definidos.
 
+## Generación de enemigos
+
+Los enemigos pueden generarse de tres formas:
+
+### Al entrar en una habitación no revelada
+
+- Cuando el jugador entra en una habitación que todavía no había sido revelada y esta contiene el símbolo de enemigo, se genera inmediatamente un enemigo de la pila de enemigos en esa habitación.
+- El jugador pierde inmediatamente 1 HP al encontrar al enemigo.
+- Se inicia el combate de inmediato.
+
+### Al revelar una habitación mediante Previsión o Previsión Lejana
+
+- Cuando el jugador utiliza Previsión o Previsión Lejana para revelar una habitación sin desplazarse hasta ella y esta contiene el símbolo de enemigo, se genera inmediatamente un enemigo de la pila de enemigos en esa habitación.
+- El jugador no pierde HP por esta generación.
+- No se inicia el combate inmediatamente, ya que el jugador no se encuentra en esa habitación.
+
+### Mediante el evento de activación del track de objetivos
+
+- Cuando se activa el evento correspondiente del track de objetivos, se genera un enemigo de la pila de enemigos en la Cámara del Juez.
+- Si el jugador se encuentra en la Cámara del Juez, entra inmediatamente en combate contra el enemigo generado.
+- El jugador no pierde HP por esta generación, ya que la Cámara del Juez siempre está revelada.
+
+El daño inmediato de 1 HP se aplica únicamente cuando el jugador descubre un enemigo al entrar en una habitación que aún no había sido revelada. No se aplica cuando el enemigo se genera al revelar una habitación a distancia ni cuando aparece en la Cámara del Juez mediante el track de objetivos.
+
 ## Reglas generales de activación
 
 - Los enemigos se activan al cambiar de turno, antes de que el jugador lance sus nuevos dados.
