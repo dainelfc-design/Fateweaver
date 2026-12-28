@@ -869,45 +869,7 @@ newGame();
  // El enemigo solo existe desde que su habitación se revela; regresar no lo duplica.
  const oldDraw=draw;
  draw=function(){oldDraw();for(const [k,v] of Object.entries(enemyState)){const pos=Number(k);if(!revealed.has(pos)||v.defeated)continue;const tile=document.querySelectorAll('.tile')[pos-1];if(tile&&!tile.querySelector('.enemy-token')){const token=document.createElement('span');token.className='enemy-token';token.textContent='☠';token.title=`${v.kind||'Enemigo'} · HP ${v.hp}/${v.maxHP||v.hp}`;tile.appendChild(token)}}};
-  /* miniDice: declaración duplicada idéntica eliminada; se conserva la declaración posterior. */
- function enemyCard(pos,e){return `<div class="combat-summary"><h3>${e.kind||'Esqueleto guerrero'} · Habitación ${pos}</h3><div class="combat-grid"><div class="combat-stat">HP: <b>${e.hp}/${e.maxHP||e.hp}</b></div><div class="combat-stat">Armadura: <b>${e.defense}</b></div><div class="combat-stat">Contraataque cuerpo a cuerpo: <b>${e.counterMelee} + dado mayor</b></div><div class="combat-stat">Contraataque a distancia: <b>${e.counterRange} + dado mayor</b></div><div class="combat-stat">Contraataque mágico: <b>${e.counterMagic} + dado mayor</b></div><div class="combat-stat">Ubicación: <b>${pos} (${pos===currentPos?'tu habitación':'otra habitación'})</b></div></div></div>`}
- function playerCard(){const def=activeCombat?assignedValue(activeCombat.defense)+(activeCombat.shieldDie?(dice.find(d=>d.id===activeCombat.shieldDie)?.value||0):0):0;return `<div class="combat-player"><h3>Fateweaver</h3><div class="combat-grid"><div class="combat-stat">HP: <b>${playerHP}/10</b></div><div class="combat-stat">Defensa asignada: <b>${def}</b></div><div class="combat-stat">Armas: <b>${combatModesForGear().length}</b></div><div class="combat-stat">Dados disponibles: <b>${actionDice().length}</b></div></div><div class="small">Dados disponibles</div><div class="mini-dice">${miniDice()}</div><div class="small">Las armas tienen asignaciones independientes en sus respectivos bloques de combate.</div></div>`}
- const oldRender=renderActions;
- renderActions=function(){oldRender();const box=$('actionControls');if(!box)return;
-  // Ajuste exacto: dos dados como máximo para dagas y suma total <= 4.
-  const enemyList=Object.keys(enemyState).map(Number).filter(p=>{const e=liveEnemyAt(p);return e&&e.active});
-  let stats='';enemyList.forEach(pos=>{const e=enemyState[pos];stats+=enemyCard(pos,e)});
-  if(stats){const h=document.createElement('div');h.innerHTML='<h3>Enemigos activos</h3>'+stats;box.appendChild(h)}
-  if(activeCombat){const e=liveEnemyAt(activeCombat.target);const combatHead=document.createElement('div');combatHead.innerHTML=enemyCard(activeCombat.target,e)+playerCard();const first=box.querySelector('.action-card[style]');if(first)box.insertBefore(combatHead,first);else box.prepend(combatHead);openActions()}
-  if(pendingTrap!==null||teleportMode||foresightMode)openActions();
- };
- // Reemplaza la validación de colocación de dados de dagas.
- const oldAdd=addCombatDie;
- addCombatDie=function(which){if(!activeCombat)return;const sel=$(which==='attack'?'attackDie':'defenseDie');if(which==='attack'&&weaponSetup==='daggers'){const id=Number(sel?.value),d=dice.find(x=>x.id===id);if(!d||!actionDice().some(x=>x.id===id)||activeCombat.attack.includes(id)||activeCombat.defense.includes(id)||activeCombat.shieldDie===id)return;const vals=activeCombat.attack.map(i=>dice.find(x=>x.id===i)?.value||0);if(vals.length>=2||d.value>4||vals.reduce((a,b)=>a+b,0)+d.value>4)return;activeCombat.attack.push(id);renderActions();return}if(which==='attack'&&weaponSetup==='daggerShield'){const id=Number(sel?.value),d=dice.find(x=>x.id===id);if(!d||d.value>4||activeCombat.attack.length>=2||assignedValue(activeCombat.attack)+d.value>4)return}oldAdd(which)};
- // Actualizar resolución de combate: no re-spawnear; supervivencia fuerza fin de turno.
- const oldResolve=resolveCombat;
- resolveCombat=function(){if(!activeCombat)return;const target=activeCombat.target,e=liveEnemyAt(target);if(!e)return;const atkIds=[...activeCombat.attack],defIds=[...activeCombat.defense],shield=activeCombat.shieldDie;const attackDice=atkIds.map(id=>dice.find(d=>d.id===id));if(!atkIds.length){const f=$('combatFeedback');if(f)f.textContent='Asigna al menos un dado de ataque.';return}if(weaponSetup==='daggers'&&(atkIds.length>2||attackDice.some(d=>d.value>4)||assignedValue(atkIds)>4)){const f=$('combatFeedback');if(f)f.textContent='Las dos dagas admiten hasta 2 dados en total y la suma no puede superar 4.';return}oldResolve();draw();
-  if(e.hp>0&&!e.defeated){combatLock=true;pendingFightChoice=true;activeCombat=null;renderActions();setTimeout(()=>{alertTurnEnd()},0)}else{combatLock=false;pendingFightChoice=false;closeActions();renderActions()}
- };
- function alertTurnEnd(){
-  // El contraataque de esta ronda ya se resolvió. Cierra el turno y prepara dados nuevos
-  // antes de ofrecer al jugador continuar el combate o retirarse.
-  if(typeof window.__fwForceEndTurnV21==='function')window.__fwForceEndTurnV21();
-  else{dicePhase='idle';initDice();}
-  combatLock=true;movementPoints=0;selectedMoveDie=null;activeCombat=null;renderActions();
-  const yes=$('continueFight'),no=$('leaveFight');
-  turnChoice.querySelector('h2').textContent='El enemigo sigue en pie';
-  turnChoice.querySelector('p').textContent='Ha comenzado un nuevo turno. ¿Quieres continuar combatiendo o huir y seguir explorando?';
-  yes.textContent='Continuar combatiendo';no.textContent='Huir y moverme';
-  no.style.display='block';yes.onclick=()=>beginNextCombat();no.onclick=()=>leaveCombatAndMove();
-  turnChoice.classList.add('open');
-}
- function beginNextCombat(){turnChoice.classList.remove('open');combatDisengaged=false;combatLock=true;const e=liveEnemyAt(currentPos);activeCombat=e?{target:currentPos,attack:[],defense:[],shieldDie:null,weapon:weaponSetup}:null;renderActions();openActions()}
- function leaveCombatAndMove(){turnChoice.classList.remove('open');combatLock=false;combatDisengaged=true;activeCombat=null;movementPoints=0;renderActions();openActions()}
- $('continueFight').onclick=()=>beginNextCombat();$('leaveFight').onclick=()=>leaveCombatAndMove();
- // No duplicar enemigo al volver: el estado se conserva por posición hasta ser derrotado.
- const prevEnd=()=>{};
- // El panel de acciones sigue disponible desde el botón flotante, sin ocupar el layout.
+  /* Interfaz lateral y resolución de combate heredadas retiradas; la nueva ventana gestiona el combate. */
  renderActions();draw();
 })();
 
@@ -2158,82 +2120,7 @@ renderActions=function(){
  renderActions=function(){oldRenderActions();refreshProgressionUI();setTimeout(maybeShowExhaustedPrompt,30)};
  const oldInitDice=initDice;initDice=function(){exhaustedPromptShown=false;oldInitDice()};
 
- // Combat modal additions: end the encounter/turn even if the player cannot or does not want to attack.
- const ctxContent=$('ctxContent');
- if(ctxContent){
-  ctxContent.addEventListener('click',ev=>{
-   if(!activeCombat)return;
-   const defenseSlot=ev.target.closest?.('[data-fw-defense-slot]');
-   const shieldSlot=ev.target.closest?.('[data-fw-shield-slot]');
-   const attackSlot=ev.target.closest?.('[data-attack-slot]');
-   if(!defenseSlot&&!shieldSlot&&!attackSlot)return;
-   if(attackSlot){const [attackMode,attackIndex]=attackSlot.dataset.attackSlot.split(':');const index=Number(attackIndex);const assigned=activeCombat.attacks?.[attackMode];if(assigned&&assigned[index]!==undefined){ev.preventDefault();ev.stopPropagation();ev.stopImmediatePropagation();assigned.splice(index,1);window.__fw27UI?.renderCombatModal?.();return}}
-   if(defenseSlot&&activeCombat.defense.length){$('ctxRemoveDef')?.click();return}
-   if(shieldSlot&&activeCombat.shieldDie){$('ctxRemoveShield')?.click();return}
-   ev.preventDefault();ev.stopPropagation();ev.stopImmediatePropagation();
-   const used=[...(activeCombat.attacks?Object.values(activeCombat.attacks).flat():activeCombat.attack||[]),...activeCombat.defense,...(activeCombat.shieldDie?[activeCombat.shieldDie]:[])];
-   const weaponGroup=attackSlot?.closest('[data-weapon-group]');
-   const mode=weaponGroup?.dataset.weaponGroup;
-   let available=actionDice().filter(d=>!used.includes(d.id));
-   let selectId=mode?'ctxAtkDie-'+mode:'',addSelector=mode?'[data-add-attack="'+mode+'"]':'',pickerId=mode?'fwInlineAttackPicker-'+mode:'fwInlineAttackPicker';
-   if(defenseSlot){available=available.filter(d=>d.value<=(window.__fwEquipmentAPI?.armor()?.maxDie||0));selectId='ctxDefDie';addSelector='#ctxAddDef';pickerId='fwInlineDefensePicker'}
-   if(shieldSlot){available=available.filter(d=>d.value<=(window.__fwEquipmentAPI?.shield()?.maxDie||0));selectId='ctxShieldDie';addSelector='#ctxAddShield';pickerId='fwInlineShieldPicker'}
-   if(mode){const validOptions=new Set(Array.from($(selectId)?.options||[]).map(o=>Number(o.value)).filter(Boolean));available=available.filter(d=>validOptions.has(d.id))}
-   let picker=$(pickerId);if(picker)picker.remove();
-   picker=document.createElement('div');picker.id=pickerId;picker.className='fw-die-picker';
-   picker.innerHTML=available.length?available.map(d=>`<button type="button" data-fw-die="${d.id}">D${d.id}<small>${d.color} · ${d.value}</small></button>`).join(''):'<span class="small">No hay dados disponibles que cumplan el límite.</span>';
-   const anchor=attackSlot||defenseSlot||shieldSlot;anchor.parentElement.insertAdjacentElement('afterend',picker);
-   picker.querySelectorAll('[data-fw-die]').forEach(b=>b.onclick=()=>{
-    const sel=$(selectId),add=addSelector.startsWith('#')?$(addSelector.slice(1)):ctxContent.querySelector(addSelector);
-    if(!sel||!add)return;
-    sel.value=b.dataset.fwDie;sel.dispatchEvent(new Event('change',{bubbles:true}));
-    add.click();picker.remove();
-   });
-  },true);
-  const observer=new MutationObserver(()=>{
-   const summary=ctxContent.querySelector('.combat-summary');if(!summary)return;
-   const atkPicker=$('ctxAtkDie')?.closest('.combat-pick');if(atkPicker)atkPicker.style.display='none';
-   const defPicker=$('ctxDefDie')?.closest('.combat-pick');if(defPicker)defPicker.style.display='none';
-   const shieldPicker=$('ctxShieldDie')?.closest('.combat-pick');if(shieldPicker)shieldPicker.style.display='none';
-   const gearSlots=ctxContent.querySelectorAll('.combat-player .gear-slots');
-   if(gearSlots[1]&&!gearSlots[1].querySelector('[data-fw-defense-slot]')){const old=gearSlots[1].querySelector('.gear-slot');if(old){const btn=document.createElement('button');btn.className='gear-slot';btn.dataset.fwDefenseSlot='1';btn.textContent=activeCombat?.defense?.length?`D${activeCombat.defense[0]}`:'Dado';old.replaceWith(btn)}}
-   if(gearSlots[2]&&!gearSlots[2].querySelector('[data-fw-shield-slot]')){const old=gearSlots[2].querySelector('.gear-slot');if(old){const btn=document.createElement('button');btn.className='gear-slot';btn.dataset.fwShieldSlot='1';btn.textContent=activeCombat?.shieldDie?`D${activeCombat.shieldDie}`:'Dado';old.replaceWith(btn)}}
-   if(selectedGear==='wandShield'&&gearSlots.length<3){const p=document.createElement('p');p.className='small';p.textContent='Escudo · 1 espacio';const row=document.createElement('div');row.className='gear-slots';const btn=document.createElement('button');btn.className='gear-slot';btn.dataset.fwShieldSlot='1';btn.textContent=activeCombat?.shieldDie?`D${activeCombat.shieldDie}`:'Dado';row.appendChild(btn);gearSlots[1].after(p,row)}
-   if(!$('ctxEndCombatTurn')){
-    const btn=document.createElement('button');btn.id='ctxEndCombatTurn';btn.className='danger';btn.style.width='100%';btn.style.marginTop='9px';btn.textContent='Terminar combate y turno';
-    const resolve=$('ctxResolve');(resolve?.parentElement||summary).appendChild(btn);
-    btn.onclick=()=>{
-    const combat=activeCombat;
-    const enemy=combat?liveEnemyAt(combat.target):null;
-    const mode=combat?.mode||'';
-    const counterStat=(mode==='wand'||mode==='staffMagic')?'counterMagic':(combat&&combat.target!==currentPos?'counterRange':'counterMelee');
-    const counter=enemy?Math.max(0,Number(enemy[counterStat]??enemy.counterMelee)||0):0;
-    const defenseIds=combat?.defense||[];
-    const defenseDice=defenseIds.map(id=>dice.find(d=>d.id===id)).filter(Boolean);
-    const shieldDie=combat?.shieldDie?dice.find(d=>d.id===combat.shieldDie):null;
-    const defense=defenseDice.reduce((sum,d)=>sum+(Number(d.value)||0),0)+(shieldDie?(Number(shieldDie.value)||0):0);
-    const damage=Math.max(0,counter-defense);
-    const nextHP=enemy?Math.max(0,playerHP-damage):playerHP;
-    closeSystemModal();
-    const outcome=!enemy?'No hay contraataque que resolver.':damage===0?'Tu defensa resiste el contraataque. No sufres daño.':`Tu defensa no resiste el contraataque y sufres ${damage} de daño.`;
-    const detail=enemy?`El enemigo contraataca con ${counter} de daño. Tu defensa aporta ${defense}.`:'No hay un enemigo activo que pueda contraatacar.';
-    const closeControl=$('ctxClose');if(closeControl)closeControl.style.display='none';
-    openSystemModal(`<h2>Contraataque enemigo</h2><p>${detail}</p><p><b>${outcome}</b></p><p>Salud restante: <b>${nextHP}/${maxHealth}</b></p><button class="primary" id="fwCombatEndAccept">Aceptar</button>`);
-    $('fwCombatEndAccept').onclick=()=>{
-     if(enemy){
-      [...defenseIds,...(combat?.shieldDie?[combat.shieldDie]:[])].forEach(id=>spentDice.add(id));
-      playerHP=nextHP;
-      logAction(`Contraataque enemigo: ${counter} de daño; defensa ${defense}; daño recibido ${damage}. Salud ${playerHP}/${maxHealth}.`);
-     }
-     activeCombat=null;if(closeControl)closeControl.style.display='';
-     closeSystemModal();window.__fwForceEndTurnV21?.();
-    };
-   };
-   }
-  });
-  observer.observe(ctxContent,{childList:true,subtree:true});
- }
-
+ // Los antiguos listeners de asignación y finalización del combate fueron retirados.
  // v23: keep the contextual room flow as the only entry point for Previsión.
  const renderActionsBeforePreviewCleanupV23=renderActions;
  renderActions=function(){
