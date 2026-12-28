@@ -1,6 +1,6 @@
 # Enemigos
 
-Este documento reúne las reglas generales de activación, movimiento y ataque de los enemigos, así como las fichas de los enemigos definidos.
+Este documento reúne las reglas generales de activación, movimiento, ataque y recompensas de los enemigos, así como las fichas de los enemigos definidos.
 
 ## Reglas generales de activación
 
@@ -49,6 +49,22 @@ Los mismos conceptos de rango se aplican cuando el jugador ataca a los enemigos:
 - La activación ocurre antes de que el jugador lance sus nuevos dados, por lo que no puede utilizar esos dados para defenderse de estos ataques.
 - Si varios enemigos pueden atacar durante la misma activación, todos sus ataques se resuelven simultáneamente y el daño se aplica en conjunto.
 - Si por motivos de implementación o seguimiento es necesario procesar los ataques individualmente, se utiliza el orden de aparición de los enemigos. Este orden de procesamiento no permite al jugador reaccionar entre ataques.
+
+## Recompensas por derrotar enemigos
+
+Todos los enemigos derrotados otorgan al jugador una recompensa. Al derrotar a un enemigo, el jugador debe escoger una de las siguientes opciones:
+
+1. **Obtener 2 XP:** se añaden 2 puntos a la experiencia actual del jugador.
+2. **Obtener equipo nuevo:** se toma la carta superior del mazo de equipo no descubierto.
+
+Si el jugador escoge equipo nuevo:
+
+- Roba la carta superior del mazo de equipo no descubierto y la revela.
+- Decide si quiere equipar el equipo o descartarlo.
+- Si decide descartarlo, coloca la carta en la pila de descarte de equipo.
+- Si decide equiparlo, debe cumplir las reglas habituales para equipar equipo nuevo. Si el espacio correspondiente ya está ocupado, debe descartar el equipo que ocupa ese espacio para poder equipar la nueva carta.
+
+La elección entre 2 XP y equipo nuevo corresponde al jugador cada vez que derrota a un enemigo.
 
 ## Enemigos básicos
 
