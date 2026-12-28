@@ -975,6 +975,7 @@ window.__fw27UI=window.__fw27UI||{};window.__fw27UI.closeModal=closeModal;
   return ({daggerMain:'Daga · mano principal',daggerOff:'Daga · mano secundaria',dagger:'Daga',wand:'Varita · daño mágico',staffMelee:'Bastón · ataque físico',staffMagic:'Bastón · daño mágico',bow:'Arco corto',bastard:'Espada bastarda'})[mode]||mode;
  }
  window.__fw27UI=window.__fw27UI||{};window.__fw27UI.combatModesForGear=combatModesForGear;window.__fw27UI.combatModeLabel=combatModeLabel;
+ function canStageAttackDie(mode,ids,d){const trial=[...ids,d.id],test=configuredAttackRules(mode,trial),partialMagicPair=(mode==='wand'||mode==='staffMagic')&&trial.length===1&&d.color==='blue';return test.ok||partialMagicPair}
  function openCombat(pos){
   const e=enemyFor(pos);if(!e||!e.active)return;
   combatModalTarget=pos;
@@ -997,9 +998,9 @@ window.__fw27UI=window.__fw27UI||{};window.__fw27UI.closeModal=closeModal;
    const ids=activeCombat.attacks[mode],rule=ids.length?configuredAttackRules(mode,ids):null;
    let slots='';
    for(let i=0;i<2;i++){const d=ids[i]?dice.find(x=>x.id===ids[i]):null;slots+='<button type="button" class="combat-slot '+(d?'filled':'')+'" data-attack-slot="'+mode+':'+i+'">'+(d?dieCard(d)+'<small>Toca para retirar</small>':'＋<small>Espacio libre</small>')+'</button>'}
-   const choices=actionDice().filter(d=>!used.includes(d.id));
+   const choices=actionDice().filter(d=>!used.includes(d.id)&&canStageAttackDie(mode,ids,d));
    const options=choices.map(d=>'<option value="'+d.id+'">D'+d.id+' · '+d.color+' · '+d.value+'</option>').join('');
-   const note=rule?(rule.ok?(rule.magic?'Daño mágico puro: '+rule.damage+'.':'Ataque asignado: '+(assignedValue(ids)+rule.bonus)+'.'):rule.msg):(ids.length?'':'Puedes dejar esta arma sin usar.');
+   const note=rule?(rule.ok?(rule.magic?'Daño mágico puro: '+rule.damage+'.':'Ataque asignado: '+(assignedValue(ids)+rule.bonus)+'.'):rule.msg):(ids.length?((mode==='wand'||mode==='staffMagic')?'Falta un segundo dado azul.':''):choices.length?'Puedes dejar esta arma sin usar.':actionDice().some(d=>!used.includes(d.id))?'No hay dados disponibles que cumplan las restricciones de esta arma.':'No quedan dados disponibles.');
    groups+='<section class="combat-assignment" data-weapon-group="'+mode+'"><b>'+combatModeLabel(mode)+'</b><div class="combat-slots">'+slots+'</div><div class="combat-pick"><select id="ctxAtkDie-'+mode+'"><option value="">Elegir dado</option>'+options+'</select><button type="button" data-add-attack="'+mode+'" '+(choices.length&&ids.length<2?'':'disabled')+'>Añadir</button></div><p class="small">'+note+'</p></section>';
   });
   const allRules=modes.map(mode=>({mode:mode,ids:activeCombat.attacks[mode],rule:activeCombat.attacks[mode].length?configuredAttackRules(mode,activeCombat.attacks[mode]):null})).filter(x=>x.ids.length);
@@ -2095,7 +2096,6 @@ renderActions=function(){
    const shieldSlot=ev.target.closest?.('[data-fw-shield-slot]');
    const attackSlot=ev.target.closest?.('[data-attack-slot]');
    if(!defenseSlot&&!shieldSlot&&!attackSlot)return;
-   if(attackSlot&&activeCombat.attack[Number(attackSlot.dataset.attackSlot)])return;
    if(defenseSlot&&activeCombat.defense.length){$('ctxRemoveDef')?.click();return}
    if(shieldSlot&&activeCombat.shieldDie){$('ctxRemoveShield')?.click();return}
    ev.preventDefault();ev.stopPropagation();ev.stopImmediatePropagation();
@@ -2103,6 +2103,7 @@ renderActions=function(){
    const weaponGroup=attackSlot?.closest('[data-weapon-group]');
    const mode=weaponGroup?.dataset.weaponGroup;
    let available=actionDice().filter(d=>!used.includes(d.id));
+   if(mode)available=available.filter(d=>canStageAttackDie(mode,activeCombat.attacks[mode]||[],d));
    let selectId=mode?'ctxAtkDie-'+mode:'',addSelector=mode?'[data-add-attack="'+mode+'"]':'',pickerId=mode?'fwInlineAttackPicker-'+mode:'fwInlineAttackPicker';
    if(defenseSlot){available=available.filter(d=>d.value<=5);selectId='ctxDefDie';addSelector='#ctxAddDef';pickerId='fwInlineDefensePicker'}
    if(shieldSlot){available=available.filter(d=>d.value<=3);selectId='ctxShieldDie';addSelector='#ctxAddShield';pickerId='fwInlineShieldPicker'}
