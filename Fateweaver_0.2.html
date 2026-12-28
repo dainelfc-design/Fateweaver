@@ -2393,26 +2393,39 @@ renderActions=function(){
     // descendientes de un panel que todavía está desconectado del documento.
     if(wrap)wrap.insertAdjacentElement('afterend',panel);else document.body.appendChild(panel);
     if(type==='Desactivar trampa'){
-      const cell=cells[currentPos],trapName=cell?.trap==='Dardos'?'Dardos Venenosos':(cell?.trap||'Trampa');
-      panel.insertAdjacentHTML('beforeend',`<p>Has resuelto el encuentro con la trampa <strong>${trapName}</strong>.</p><p><strong>Requisito:</strong> 1 dado verde de valor 4 o superior.</p><p>¿Quieres intentar desactivarla?</p><div class="actions"><button type="button" class="primary" id="fw30DisarmYes">Sí, intentar</button><button type="button" id="fw30DisarmNo">No, continuar</button></div>`);
+      const cell=cells[currentPos];
+      const trapRules={
+        'Dardos':{label:'Dardos Venenosos',color:'green',min:4,colorLabel:'verde'},
+        'Bola de fuego':{label:'Bola de fuego',color:'blue',min:4,colorLabel:'azul'},
+        'Roca rodante':{label:'Roca rodante',color:'red',min:4,colorLabel:'rojo'},
+        'Foso de púas':{label:'Foso de púas',color:null,min:5,colorLabel:'cualquier color'},
+        'Derrumbe':{label:'Derrumbe',color:null,min:4,colorLabel:'cualquier color'},
+        'Inestabilidad del destino':{label:'Inestabilidad del destino',color:null,min:5,colorLabel:'cualquier color'}
+      };
+      const rule=trapRules[cell?.trap];
+      if(!rule){panel.innerHTML=`<h3>Desactivar trampa · Habitación ${currentPos}</h3><p>No se ha encontrado el requisito de desactivación de esta trampa.</p><button type="button" id="fw30DisarmClose">Cerrar</button>`;$('fw30DisarmClose').onclick=closePanel;return;}
+      const requirement=rule.color
+        ?`1 dado ${rule.colorLabel} de valor ${rule.min} o superior`
+        :`1 dado de cualquier color con valor ${rule.min} o superior`;
+      panel.insertAdjacentHTML('beforeend',`<p>Has resuelto el encuentro con la trampa <strong>${rule.label}</strong>.</p><p><strong>Requisito:</strong> ${requirement}.</p><p>¿Quieres intentar desactivarla?</p><div class="actions"><button type="button" class="primary" id="fw30DisarmYes">Sí, intentar</button><button type="button" id="fw30DisarmNo">No, continuar</button></div>`);
       $('fw30DisarmNo').onclick=closePanel;
       $('fw30DisarmYes').onclick=()=>{
-        const eligible=actionDice().filter(d=>d.color==='green'&&d.value>=4);
+        const eligible=actionDice().filter(d=>(!rule.color||d.color===rule.color)&&d.value>=rule.min);
         if(!eligible.length){
-          panel.innerHTML=`<h3>Desactivar trampa · Habitación ${currentPos}</h3><p>Para desactivar ${trapName} necesitas 1 dado verde de valor 4 o superior.</p><p><strong>No cumples el requisito:</strong> no tienes ningún dado disponible que lo cumpla. No se consume ningún dado.</p><button type="button" id="fw30DisarmClose">Cerrar</button>`;
+          panel.innerHTML=`<h3>Desactivar trampa · Habitación ${currentPos}</h3><p>Para desactivar ${rule.label} necesitas ${requirement}.</p><p><strong>No cumples el requisito:</strong> no tienes ningún dado disponible que lo cumpla. No se consume ningún dado.</p><button type="button" id="fw30DisarmClose">Cerrar</button>`;
           $('fw30DisarmClose').onclick=closePanel;
           return;
         }
-        panel.innerHTML=`<h3>Desactivar trampa · Habitación ${currentPos}</h3><p>Requisito: 1 dado verde de valor 4 o superior. Selecciona uno de los dados disponibles.</p><div class="fw30-dice" id="fw30DisarmDice"></div><button type="button" class="primary" id="fw30DisarmConfirm" disabled>Confirmar desactivación</button> <button type="button" id="fw30DisarmCancel">Cancelar</button>`;
+        panel.innerHTML=`<h3>Desactivar trampa · Habitación ${currentPos}</h3><p>Requisito: ${requirement}. Selecciona uno de los dados disponibles.</p><div class="fw30-dice" id="fw30DisarmDice"></div><button type="button" class="primary" id="fw30DisarmConfirm" disabled>Confirmar desactivación</button> <button type="button" id="fw30DisarmCancel">Cancelar</button>`;
         const diceBox=$('fw30DisarmDice'),confirm=$('fw30DisarmConfirm');let chosen=null;
         addDieButtons(diceBox,eligible,d=>{chosen=d;confirm.disabled=false;confirm.textContent=`Desactivar trampa · gastar D${d.id}`;});
         $('fw30DisarmCancel').onclick=closePanel;
         confirm.onclick=()=>{
           const current=actionDice().find(d=>d.id===chosen?.id);
-          if(!current||current.color!=='green'||current.value<4)return;
+          if(!current|| (rule.color&&current.color!==rule.color)||current.value<rule.min)return;
           saveUndoState();if(!consumeDie(current.id))return;
           cell.trapDone=true;cell.interactionDone=true;pendingTrap=null;combatLock=!!liveEnemyAt(currentPos);
-          logAction(`Trampa ${trapName} desactivada con D${current.id} (verde, valor ${current.value}).`);
+          logAction(`Trampa ${rule.label} desactivada con D${current.id} (${current.color}, valor ${current.value}).`);
           closePanel();draw();renderActions();if(typeof refreshRail==='function')refreshRail();
         };
       };
@@ -2536,7 +2549,6 @@ renderActions=function(){
 </script>
 
 <script>
-<script>
 /* v0.2 trap-disarm interaction routing: explicit opt-in, requirement feedback, no forced prompt. */
 (function(){
   const previousInteractRoom=interactRoom;
@@ -2548,7 +2560,6 @@ renderActions=function(){
     previousInteractRoom();
   };
 })();
-</script>
 /* Fateweaver audit pass 2 · reglas aclaradas 2026-12-26. */
 </script>
 <script>
