@@ -985,7 +985,7 @@ window.__fw27UI=window.__fw27UI||{};window.__fw27UI.closeModal=closeModal;
   return item?item.name:mode;
  }
  window.__fw27UI=window.__fw27UI||{};window.__fw27UI.combatModesForGear=combatModesForGear;window.__fw27UI.combatModeLabel=combatModeLabel;
- function canStageAttackDie(mode,ids,d){const trial=[...ids,d.id],test=configuredAttackRules(mode,trial),partialMagicPair=(mode==='wand'||mode==='staffMagic')&&trial.length===1&&d.color==='blue';return test.ok||partialMagicPair}
+ function canStageAttackDie(mode,ids,d){const trial=[...ids,d.id],test=configuredAttackRules(mode,trial),partialMagicPair=fwModeKind(mode)==='magic'&&trial.length===1&&d.color==='blue';return test.ok||partialMagicPair}
  function openCombat(pos){
   const e=enemyFor(pos);if(!e||!e.active)return;
   combatModalTarget=pos;
