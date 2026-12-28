@@ -3522,6 +3522,24 @@ const oldReset=resetActionState;resetActionState=function(){oldReset()};
   });
   return out;
  }
+ function allGearModes(){
+  const l=loadout(),out=[];
+  l.weapons.forEach(w=>{
+   if(w.item.mode==='hybrid')out.push(modeFor(w,'melee'),modeFor(w,'magic'));
+   else out.push(modeFor(w,w.item.mode));
+  });
+  return out;
+ }
+ function gearModeLabel(mode){
+  const x=fwModeItem(mode);
+  if(!x)return mode;
+  if(mode.endsWith('_arcaneMagic'))return 'Báculo Arcano · mágico';
+  if(mode.endsWith('_arcaneMelee'))return 'Báculo Arcano · cuerpo a cuerpo';
+  return x.item.name;
+ }
+ window.combatModesForGear=allGearModes;
+ window.combatModeLabel=gearModeLabel;
+
  function usedIds(){
   const m=modes();
   return [...m.flatMap(w=>state.attacks[w.slot]||[]),...(state.armorDie?[state.armorDie]:[]),...(state.shieldDie?[state.shieldDie]:[])];
@@ -3647,7 +3665,7 @@ const oldReset=resetActionState;resetActionState=function(){oldReset()};
    '<section class="fw33-enemy"><h3>'+(enemy.kind||'Enemigo')+' · Habitación '+state.target+'</h3><div class="fw33-enemy-grid"><span>HP: <b>'+enemy.hp+'/'+(enemy.maxHP||enemy.hp)+'</b></span><span>Armadura: <b>'+enemy.defense+'</b></span><span>Contraataque cuerpo a cuerpo: <b>máx. dado + '+enemy.counterMelee+'</b></span><span>Contraataque a distancia: <b>'+enemy.counterRange+'</b></span><span>Contraataque mágico: <b>'+enemy.counterRange+'</b></span><span>Ubicación: <b>'+state.target+'</b></span></div></section>'+
    '<h3 class="fw33-section-title">Armas disponibles</h3>'+
    weaponHTML+shieldHTML+armorHTML+
-   '<section class="fw33-player"><h3>Dados disponibles para asignar</h3><div class="fw33-dice-tray">'+diceTray+'</div><p class="small">Dados restantes: '+avail.length+' · Dados asignados: '+used.length+'. Cada dado solo puede ocupar un espacio.</p></section>'+
+   '<section class="fw33-player"><h3>Fateweaver · HP '+playerHP+'/'+maxHealth+' · Defensa preparada '+calc.armor.value+'</h3><h4>Dados disponibles para asignar</h4><div class="fw33-dice-tray">'+diceTray+'</div><p class="small">Dados restantes: '+avail.length+' · Dados asignados: '+used.length+'. Cada dado solo puede ocupar un espacio.</p></section>'+
    '<section class="fw33-outcome"><h3>Resultado de esta acción</h3>'+outcome+'</section>'+
    '<p id="fw33-feedback" class="small"></p>'+
    '<div class="fw33-actions"><button class="primary" id="fw33-resolve" '+(valid?'':'disabled')+'>Proceder con el ataque</button><button class="danger" id="fw33-end">Terminar turno</button></div>';
@@ -3726,6 +3744,8 @@ const oldReset=resetActionState;resetActionState=function(){oldReset()};
  window.__fw27UI=window.__fw27UI||{};
  window.__fw27UI.openCombat=openCombat;
  window.__fw27UI.renderCombatModal=render;
+ window.__fw27UI.combatModesForGear=allGearModes;
+ window.__fw27UI.combatModeLabel=gearModeLabel;
  window.__fw27CombatArchitecture={version:'0.3.33',catalogDriven:true,oldAssignmentUIRemoved:true,slotDriven:true};
 })();
 </script>
