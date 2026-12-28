@@ -962,7 +962,7 @@ window.__fw27UI=window.__fw27UI||{};window.__fw27UI.closeModal=closeModal;
   const threat=currentThreat();let old=dock.querySelector('#ctxThreat');if(old)old.remove();if(threat){const b=document.createElement('button');b.id='ctxThreat';b.className=threat==='enemy'?'alert-enemy':'alert-trap';b.textContent=threat==='enemy'?'ENEMIGO · abrir combate':'TRAMPA · resolver';b.onclick=()=>threat==='enemy'?window.__fw27UI?.openCombat?.(currentPos):openTrap();dock.insertBefore(b,dock.querySelector('#ctxLog'))}
  }
  function refreshContext(){syncHistory();refreshDock();}
- $('ctxMove').onclick=()=>{if(lockedNow()||!actionDice().length)return;openModal('<h2>Movimiento</h2><p>Selecciona el dado que gastarás. Verde concede 2 puntos; los demás, 1.</p><select id="ctxMoveDie"><option value="">Seleccionar dado</option>'+actionDice().map(d=>`<option value="${d.id}">D${d.id} · ${d.color} · ${d.value}</option>`).join('')+'</select><button class="primary" id="ctxStartMove">Iniciar movimiento</button>');$('ctxStartMove').onclick=()=>{const d=dice.find(x=>x.id===Number($('ctxMoveDie').value));if(!d||!consumeDie(d.id))return;movementPoints=d.color==='green'?2:1;selectedMoveDie=d.id;addLog(`Movimiento iniciado: dado ${d.id} (${d.color}, valor ${d.value}); ${movementPoints} punto(s).`);closeModal();draw();refreshContext()}}
+ $('ctxMove').onclick=()=>{if(lockedNow()||!actionDice().length)return;openModal('<h2>Movimiento</h2><p>Selecciona el dado que gastarás. Verde concede 2 puntos; los demás, 1.</p><select id="ctxMoveDie"><option value="">Seleccionar dado</option>'+actionDice().map(d=>`<option value="${d.id}">D${d.id} · ${d.color} · ${d.value}</option>`).join('')+'</select><button class="primary" id="ctxStartMove">Iniciar movimiento</button>');$('ctxStartMove').onclick=()=>{const d=dice.find(x=>x.id===Number($('ctxMoveDie').value));if(!d||!consumeDie(d.id))return;movementPoints=d.color==='green'&&!window.__fwEquipmentAPI?.hasHeavyArmor()?2:1;selectedMoveDie=d.id;addLog(`Movimiento iniciado: dado ${d.id} (${d.color}, valor ${d.value}); ${movementPoints} punto(s).`);closeModal();draw();refreshContext()}}
  $('ctxLog').onclick=()=>{syncHistory();const body=['FATEWEAVER — REGISTRO DE PRUEBA','Formato: texto plano, cronológico. Copia todo este contenido y envíalo en el chat.','',`Turno: ${turnCount} | Habitación actual: ${currentPos} | HP jugador: ${playerHP}/10`,`Fase: ${dicePhase} | Dados disponibles: ${actionDice().map(d=>`D${d.id}=${d.value}/${d.color}`).join(', ')||'ninguno'}`,`Arma: ${weaponLabel()} | Enemigos: ${Object.keys(enemyState).map(Number).filter(p=>enemyState[p]&&!enemyState[p].defeated).map(p=>`${p}:${enemyState[p].hp}/${enemyState[p].maxHP||enemyState[p].hp}${p===currentPos?' (misma sala)':''}`).join(', ')||'ninguno'}`,'','--- EVENTOS ---',...logLines];openModal('<h2>Registro de actividad</h2><p>Texto plano para copiar y enviarme. Incluye estado y secuencia de eventos.</p><textarea class="log-area" id="ctxLogText" readonly></textarea><button class="primary" id="ctxCopyLog">Copiar registro completo</button>');$('ctxLogText').value=body.join('\n');$('ctxCopyLog').onclick=async()=>{const t=$('ctxLogText');try{await navigator.clipboard.writeText(t.value);$('ctxCopyLog').textContent='Copiado';}catch(e){t.focus();t.select();document.execCommand('copy');$('ctxCopyLog').textContent='Copiado (modo compatible)';}}};
  function miniDice(){return actionDice().map(d=>`<span class="mini-die ${d.color}">${d.value}</span>`).join('')||'<span class="small">Ninguno</span>'}
  function enemyHtml(pos,e){return `<div class="combat-summary"><h3>${e.kind||'Enemigo'} · Habitación ${pos}</h3><div class="combat-grid"><div class="combat-stat">HP: <b>${e.hp}/${e.maxHP||e.hp}</b></div><div class="combat-stat">Armadura: <b>${e.defense}</b></div><div class="combat-stat">Contraataque cuerpo a cuerpo: <b>máx. dado + ${e.counterMelee}</b></div><div class="combat-stat">Contraataque a distancia: <b>${e.counterRange}</b></div><div class="combat-stat">Contraataque mágico: <b>${e.counterMagic}</b></div><div class="combat-stat">Ubicación: <b>${pos}</b></div></div></div>`}
@@ -1118,7 +1118,7 @@ window.__fw27UI=window.__fw27UI||{};window.__fw27UI.openTrap=openTrap;
     if(!dieId)return;
     const d=dice.find(x=>x.id===Number(dieId));
     if(!d||!actionDice().some(x=>x.id===d.id)||!consumeDie(d.id))return;
-    movementPoints=d.color==='green'?2:1;selectedMoveDie=d.id;
+    movementPoints=d.color==='green'&&!window.__fwEquipmentAPI?.hasHeavyArmor()?2:1;selectedMoveDie=d.id;
     addLog(`Movimiento preparado: dado ${d.id} (${d.color}, valor ${d.value}); ${movementPoints} punto(s).`);
   }
   closeRoomModal();
@@ -2092,7 +2092,7 @@ renderActions=function(){
   if(roomModalTarget!==pos)return;
   if(!movementPoints){
    if(!dieId)return;const d=dice.find(x=>x.id===Number(dieId));if(!d||!actionDice().some(x=>x.id===d.id))return;saveUndoState();window.__fwUndoAlreadySaved=true;if(!consumeDie(d.id)){window.__fwUndoAlreadySaved=false;return;}
-   movementPoints=d.color==='green'?2:1;selectedMoveDie=d.id;
+   movementPoints=d.color==='green'&&!window.__fwEquipmentAPI?.hasHeavyArmor()?2:1;selectedMoveDie=d.id;
    if(typeof logAction==='function')logAction(`Movimiento preparado: dado ${d.id} (${d.color}, valor ${d.value}); ${movementPoints} punto(s).`);
   }
   closeRoomModal();
@@ -3263,7 +3263,7 @@ function equip(id){
  const x=G[id];if(!x)return false;const slot=x.slot;
  if(slot==='accessory'){if(equipped.accessories.length>=accessoryLimit())return false;equipped.accessories.push(id);return true}
  if(slot==='armor'){if(equipped.armor)equipmentDiscard.push(equipped.armor);equipped.armor=id;return true}
- if(slot==='off'){if(equipped.off)equipmentDiscard.push(equipped.off);equipped.off=id;return true}
+ if(slot==='off'){if(equipped.main&&G[equipped.main]?.hands===2)return false;if(equipped.off)equipmentDiscard.push(equipped.off);equipped.off=id;return true}
  if(slot==='main'){
   if(x.hands===2){if(equipped.main)equipmentDiscard.push(equipped.main);if(equipped.off)equipmentDiscard.push(equipped.off);equipped.main=id;equipped.off=null;return true}
   if(!equipped.main){equipped.main=id;return true}
