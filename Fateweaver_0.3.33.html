@@ -3456,6 +3456,39 @@ const oldReset=resetActionState;resetActionState=function(){oldReset()};
  'use strict';
  const api=window.__fwEquipmentAPI;
  if(!api||!window.__fw27UI?.openModal) return;
+ const style=document.createElement('style');
+ style.textContent=`
+ .fw33-enemy,.fw33-player,.fw33-gear-card,.fw33-outcome{background:#202b3e;border:1px solid #45536b;border-radius:13px;padding:12px;margin:10px 0}
+ .fw33-enemy h3,.fw33-player h3,.fw33-outcome h3{margin:0 0 9px;font-size:15px}
+ .fw33-enemy-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ .fw33-enemy-grid span,.fw33-result-grid>div{background:#29364b;border-radius:8px;padding:8px;font-size:12px;color:#d8e1ef}
+ .fw33-enemy-grid b,.fw33-result-grid b{color:#fff}
+ .fw33-section-title{margin:15px 0 7px;font-size:17px}
+ .fw33-gear-title{font-weight:800;margin-bottom:9px}
+ .fw33-slots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .fw33-slots.single{grid-template-columns:1fr}
+ .fw33-slot{min-height:74px;background:#182235;border:1px dashed #8795aa;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:7px}
+ .fw33-slot.filled{border-style:solid;border-color:#d5b46c;background:#2a3549}
+ .fw33-slot small{font-size:10px;color:#d2dbea}
+ .fw33-plus{font-size:24px;color:#b9c6d8}
+ .fw33-slot-die{width:37px;height:37px;border-radius:8px;display:grid;place-items:center;color:#17202b;font-size:26px}
+ .fw33-slot-die.red,.fw33-die.red,.fw33-die-tray.red{background:#e58b91}.fw33-slot-die.green,.fw33-die.green,.fw33-die-tray.green{background:#83c9a0}.fw33-slot-die.blue,.fw33-die.blue,.fw33-die-tray.blue{background:#83b7e8}
+ .fw33-available{margin-top:10px}.fw33-available>span{font-size:11px;color:#aab5c8}
+ .fw33-dice-picks,.fw33-dice-tray{display:flex;gap:7px;flex-wrap:wrap;margin-top:7px}
+ .fw33-die{min-width:53px;min-height:55px;border:1px solid #ffffff66;border-radius:9px;color:#18202b;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:4px}
+ .fw33-die b{font-size:25px;line-height:1.05}.fw33-die small{font-size:9px;font-weight:800}
+ .fw33-die:disabled{opacity:.35}
+ .fw33-die-tray{min-width:46px;min-height:43px;border-radius:8px;color:#17202b;display:flex;align-items:center;justify-content:center;gap:4px;padding:4px 6px;font-size:22px}
+ .fw33-die-tray small{font-size:9px;font-weight:800}
+ .fw33-mode{display:flex;gap:7px;flex-wrap:wrap;margin:7px 0}.fw33-mode button{flex:1}.fw33-mode button.selected{border-color:#e5bd70;background:#59472a}
+ .fw33-rule{font-size:12px;color:#c2ccdc;margin:8px 0 0}
+ .fw33-result-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ .fw33-warning{color:#ffc1a7}.fw33-success{color:#a9e9bf;font-weight:800}
+ .fw33-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+ .fw33-actions button{min-height:46px}
+ @media(max-width:480px){.fw33-enemy-grid{grid-template-columns:1fr 1fr}.fw33-actions{grid-template-columns:1fr}.fw33-slot{min-height:66px}}
+ `;
+ document.head.appendChild(style);
  const $=id=>document.getElementById(id);
  const faces={1:'⚀',2:'⚁',3:'⚂',4:'⚃',5:'⚄',6:'⚅'};
  let state=null;
@@ -3673,8 +3706,8 @@ const oldReset=resetActionState;resetActionState=function(){oldReset()};
    enemy.hp=0;enemy.defeated=true;enemy.active=false;
    if(state.target===currentPos){combatLock=false;pendingTrap=null;}
    msg+=' Enemigo derrotado.';
-   state=null;activeCombat=null;closeModal();logAction(msg);draw();renderActions();
-   if(beforeAlive&&!enemy.rewardClaimed){enemy.rewardClaimed=true;enemy.rewardPending=true;setTimeout(()=>window.__fwShowEnemyReward?.(enemy.pos||currentPos,enemy),0);}
+   const defeatedPos=state.target;state=null;activeCombat=null;closeModal();logAction(msg);draw();renderActions();
+   if(beforeAlive&&!enemy.rewardClaimed){enemy.rewardClaimed=true;enemy.rewardPending=true;setTimeout(()=>window.__fwShowEnemyReward?.(defeatedPos,enemy),0);}
    return;
   }
   if(counter){
