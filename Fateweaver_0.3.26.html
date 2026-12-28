@@ -2676,6 +2676,11 @@ renderActions=function(){
    }
    const tile=target.closest?.('#board .tile');if(!tile)return;
    const pos=posOf(tile);if(!Number.isFinite(pos))return;
+   const rangedEnemy=liveEnemyAt(pos);
+   if(rangedEnemy&&rangedEnemy.active&&pos!==currentPos&&
+      typeof validRangedTargets==='function'&&validRangedTargets().includes(pos)){
+     stop(ev);window.__fw27UI?.openCombat?.(pos);return;
+   }
    // Rotar/confirmar una habitación provisional son controles explícitos, no clics de mapa.
    if(target.closest('.tile-rotate,.tile-confirm'))return;
    if(tile.classList.contains('previewing'))return;
@@ -3511,13 +3516,16 @@ const oldReset=resetActionState;resetActionState=function(){oldReset()};
  const previousDraw=draw;
  draw=function(){
   previousDraw();
+  for(const [key,enemy] of Object.entries(enemyState||{})){
+   const pos=Number(key);
+   if(enemy&&!enemy.defeated&&revealed.has(pos))enemy.active=true;
+  }
   const targets=typeof validRangedTargets==='function'?validRangedTargets():[];
   for(const [key,enemy] of Object.entries(enemyState||{})){
    const pos=Number(key);
    if(!enemy||enemy.defeated||!revealed.has(pos))continue;
    const tile=document.querySelectorAll('#board .tile')[pos-1];
    if(!tile)continue;
-   enemy.active=true;
    tile.classList.toggle('enemy-target',targets.includes(pos));
    const token=tile.querySelector('.enemy-token');
    if(token){
@@ -3530,21 +3538,6 @@ const oldReset=resetActionState;resetActionState=function(){oldReset()};
  };
  // Clic en cualquier parte de la habitación enemiga abre combate si el arma
  // equipada puede alcanzarla. No obliga a acertar el pequeño icono de calavera.
- const previousRouter=handleBoardClick;
- handleBoardClick=function(ev){
-  const tile=ev.target.closest?.('#board .tile');
-  if(tile&&!ev.target.closest?.('.tile-rotate,.tile-confirm')){
-   const num=tile.querySelector('.num'),pos=num?Number(num.textContent):NaN;
-   const enemy=Number.isFinite(pos)?liveEnemyAt(pos):null;
-   if(enemy&&enemy.active&&pos!==currentPos&&
-      typeof validRangedTargets==='function'&&validRangedTargets().includes(pos)){
-    ev.preventDefault();ev.stopPropagation();ev.stopImmediatePropagation();
-    window.__fw27UI?.openCombat?.(pos);
-    return;
-   }
-  }
-  return previousRouter.call(this,ev);
- };
  window.__fwCombatRangeRules026={foresightEnemiesActive:true,wholeRoomClickOpensRangedCombat:true};
 })();
 </script>
