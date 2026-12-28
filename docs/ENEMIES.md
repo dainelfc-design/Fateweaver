@@ -1,1 +1,73 @@
 # Enemigos
+
+Este documento reúne las reglas generales de activación, movimiento y ataque de los enemigos, así como las fichas de los enemigos definidos.
+
+## Reglas generales de activación
+
+- Los enemigos se activan al cambiar de turno, antes de que el jugador lance sus nuevos dados.
+- Cada enemigo se mueve hacia el jugador siguiendo el camino más corto disponible.
+- La velocidad de activación indica la distancia máxima que puede recorrer el enemigo durante esa activación.
+- Si existen varios caminos igualmente cortos, el enemigo puede escoger cualquiera de ellos.
+- Si durante el movimiento alcanza una posición desde la que puede atacar al jugador, interrumpe su movimiento y realiza el ataque.
+- Si termina todo su movimiento y el jugador está dentro de su rango de ataque, realiza el ataque.
+- Si termina su movimiento y el jugador está fuera de su rango de ataque, no ataca durante esa activación.
+- Los enemigos pueden atravesar habitaciones ocupadas por otros enemigos. La presencia de otros enemigos no bloquea ni modifica su ruta.
+- Un enemigo puede terminar su movimiento en una habitación que ya esté ocupada por uno o varios enemigos, incluida la habitación del jugador.
+- La configuración y exploración normal de la mazmorra garantizan que exista al menos un camino entre la posición de un enemigo y la del jugador; por tanto, no se contempla un comportamiento alternativo para enemigos sin ruta.
+
+## Tipos de ataque, alcance y movimiento
+
+El tipo de ataque de activación determina tanto el valor de contraataque que utiliza el enemigo para causar daño como las condiciones de alcance que debe cumplir para atacar.
+
+### Cuerpo a cuerpo
+
+- Tiene rango 0.
+- El enemigo solo puede atacar si comparte la misma casilla que el jugador.
+- Si comienza su activación en la misma casilla que el jugador, ataca inmediatamente y mantiene su posición.
+
+### A distancia
+
+- Requiere línea de visión en línea recta hacia el objetivo y que este se encuentre dentro del rango indicado.
+- Si el enemigo comienza su activación en la misma casilla que el jugador, se mueve una casilla alejándose del jugador y después intenta atacar desde esa nueva posición.
+- Para realizar ese ataque desde la nueva posición, debe tener línea de visión válida y el jugador debe estar dentro de su rango.
+- Si no tiene línea de visión válida, no puede atacar.
+
+### Mágico
+
+- Requiere un camino directo hasta el objetivo dentro de una distancia igual o inferior al rango indicado.
+- El camino puede cambiar de dirección y no necesita ser una línea recta.
+- No requiere línea de visión.
+- Si el enemigo comienza su activación en la misma casilla que el jugador, ataca inmediatamente y mantiene su posición.
+
+Los mismos conceptos de rango se aplican cuando el jugador ataca a los enemigos: el tipo de ataque determina las condiciones necesarias para alcanzar al objetivo.
+
+## Resolución del daño de activación
+
+- El ataque de activación determina cuál de los tres valores de contraataque del enemigo se utiliza: cuerpo a cuerpo, a distancia o mágico.
+- El daño de ese contraataque se aplica automáticamente al jugador.
+- El jugador no puede bloquear este daño.
+- La activación ocurre antes de que el jugador lance sus nuevos dados, por lo que no puede utilizar esos dados para defenderse de estos ataques.
+- Si varios enemigos pueden atacar durante la misma activación, todos sus ataques se resuelven simultáneamente y el daño se aplica en conjunto.
+- Si por motivos de implementación o seguimiento es necesario procesar los ataques individualmente, se utiliza el orden de aparición de los enemigos. Este orden de procesamiento no permite al jugador reaccionar entre ataques.
+
+## Enemigos básicos
+
+Todos los enemigos de este primer grupo tienen 1 HP. Sus valores de contraataque indican el daño que causan al jugador cuando su ataque de activación corresponde al tipo indicado.
+
+| Enemigo | Tipo | HP | Defensa | Contraataque cuerpo a cuerpo | Contraataque a distancia | Contraataque mágico | Velocidad de activación | Ataque de activación | Rango de ataque |
+|---|---|---:|---:|---:|---:|---:|---:|---|---:|
+| Esqueleto Guerrero | Básico | 1 | 5 | 2 | 1 | 1 | 2 | Cuerpo a cuerpo | 0 |
+| Esqueleto Arquero | Básico | 1 | 4 | 1 | 2 | 1 | 3 | A distancia | 2 |
+| Esqueleto Hechicero | Básico | 1 | 4 | 1 | 1 | 2 | 2 | Mágico | 3 |
+| Esqueleto Guardián | Básico | 1 | 6 | 2 | 1 | 1 | 2 | Cuerpo a cuerpo | 0 |
+| Necrófago | Básico | 1 | 5 | 2 | 1 | 2 | 2 | Cuerpo a cuerpo | 0 |
+| Espectro | Básico | 1 | 4 | 2 | 2 | 2 | 4 | Mágico | 2 |
+| Esqueleto Lancero | Básico | 1 | 4 | 2 | 2 | 1 | 2 | A distancia | 1 |
+| Banshee | Básico | 1 | 5 | 1 | 2 | 2 | 4 | A distancia | 3 |
+| Brujo Corrupto | Básico | 1 | 4 | 1 | 1 | 3 | 2 | Mágico | 2 |
+
+## Notas de interpretación
+
+- **Velocidad de activación** es la distancia máxima de movimiento del enemigo durante su activación; no representa puntos de movimiento que pueda distribuir libremente.
+- **Ataque de activación** determina el tipo de ataque que intenta realizar el enemigo y, por tanto, qué valor de contraataque utiliza.
+- **Rango de ataque** se interpreta de acuerdo con el tipo de ataque: rango 0 y misma casilla para cuerpo a cuerpo; línea recta y línea de visión para distancia; camino directo, posiblemente con cambios de dirección y sin necesidad de línea de visión, para magia.
