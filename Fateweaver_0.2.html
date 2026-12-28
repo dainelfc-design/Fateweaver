@@ -1473,7 +1473,7 @@ renderActions=function(){
  }
  function showPortalDestinationPickerV20(){
   const destinations=[...revealed].filter(p=>p!==currentPos).sort((a,b)=>a-b);
-  if(!destinations.length){teleportMode=false;logAction('Portal activado, pero no hay otras habitaciones descubiertas como destino.');openModal('<h2>Portal de Teletransporte</h2><p>No hay otras habitaciones descubiertas a las que puedas viajar.</p><button class="primary" id="portalClose">Cerrar</button>');$('portalClose').onclick=closeModal;return;}
+  if(!destinations.length){teleportMode=false;logAction('Portal activado, pero no hay otras habitaciones descubiertas como destino.');window.__fw27UI.openModal('<h2>Portal de Teletransporte</h2><p>No hay otras habitaciones descubiertas a las que puedas viajar.</p><button class="primary" id="portalClose">Cerrar</button>');$('portalClose').onclick=window.__fw27UI.closeModal;return;}
   clearPortalHighlights();
   const boardTiles=[...document.querySelectorAll('#board .tile')];
   const tileFor=p=>boardTiles.find(tile=>Number(tile.querySelector('.num')?.textContent)===p);
@@ -1497,10 +1497,10 @@ renderActions=function(){
   const type=roomInteraction();const sel=$('interactDie');if(!type||!sel||!sel.value)return;
   const d=dice.find(x=>x.id===Number(sel.value));if(!d||!actionDice().some(x=>x.id===d.id))return;
   if(type==='Fuente de Curación'){
-   if(playerHP>=maxHealth){openModal(`<h2>Fuente de Curación</h2><p>Tu salud ya está completa (${playerHP}/${maxHealth}). No necesitas utilizar la fuente ni gastar un dado.</p><button class="primary" id="healClose">Entendido</button>`);$('healClose').onclick=closeModal;return;}
+   if(playerHP>=maxHealth){window.__fw27UI.openModal(`<h2>Fuente de Curación</h2><p>Tu salud ya está completa (${playerHP}/${maxHealth}). No necesitas utilizar la fuente ni gastar un dado.</p><button class="primary" id="healClose">Entendido</button>`);$('healClose').onclick=window.__fw27UI.closeModal;return;}
    const before=playerHP,after=Math.min(maxHealth,before+2),restored=after-before;
-   openModal(`<h2>Fuente de Curación</h2><p>Salud actual: <strong>${before}/${maxHealth}</strong></p><p>Al gastar D${d.id} (${d.color}, valor ${d.value}), recuperarás hasta 2 HP:</p><div class="heal-preview"><span>${before}/${maxHealth}</span><span aria-hidden="true">→</span><strong>${after}/${maxHealth}</strong></div><p>Recuperarás ${restored} puntos de salud. ¿Confirmas?</p><button class="primary" id="healConfirm">Confirmar curación · gastar D${d.id}</button><button id="healCancel">Cancelar</button>`);
-   $('healConfirm').onclick=()=>{saveUndoState();if(!consumeDie(d.id))return;playerHP=after;logAction(`Fuente de Curación: D${d.id} consumido. ¡Curación completa! Salud ${playerHP}/${maxHealth}.`);closeModal();renderActions();refreshRail();};$('healCancel').onclick=closeModal;return;
+   window.__fw27UI.openModal(`<h2>Fuente de Curación</h2><p>Salud actual: <strong>${before}/${maxHealth}</strong></p><p>Al gastar D${d.id} (${d.color}, valor ${d.value}), recuperarás hasta 2 HP:</p><div class="heal-preview"><span>${before}/${maxHealth}</span><span aria-hidden="true">→</span><strong>${after}/${maxHealth}</strong></div><p>Recuperarás ${restored} puntos de salud. ¿Confirmas?</p><button class="primary" id="healConfirm">Confirmar curación · gastar D${d.id}</button><button id="healCancel">Cancelar</button>`);
+   $('healConfirm').onclick=()=>{saveUndoState();if(!consumeDie(d.id))return;playerHP=after;logAction(`Fuente de Curación: D${d.id} consumido. ¡Curación completa! Salud ${playerHP}/${maxHealth}.`);window.__fw27UI.closeModal();renderActions();refreshRail();};$('healCancel').onclick=window.__fw27UI.closeModal;return;
   }
   if(type==='Portal de Teletransporte'){
    if(interactionBusyV20)return;
@@ -2373,8 +2373,8 @@ renderActions=function(){
     });
   }
   function showFullHealthMessage(){
-    openModal(`<h2>Fuente de Curación</h2><p>Tu salud ya está completa (${playerHP}/${maxHealth}). No necesitas utilizar la fuente ni gastar un dado.</p><button class="primary" id="fw30HealFullAccept">Aceptar</button>`);
-    $('fw30HealFullAccept').onclick=()=>{closeModal();};
+    window.__fw27UI.openModal(`<h2>Fuente de Curación</h2><p>Tu salud ya está completa (${playerHP}/${maxHealth}). No necesitas utilizar la fuente ni gastar un dado.</p><button class="primary" id="fw30HealFullAccept">Aceptar</button>`);
+    $('fw30HealFullAccept').onclick=()=>{window.__fw27UI.closeModal();};
   }
   function openInteractionPanel(forcedType=null){
     const type=forcedType||roomInteraction();
