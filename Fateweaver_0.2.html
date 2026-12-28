@@ -1015,9 +1015,9 @@ window.__fw27UI=window.__fw27UI||{};window.__fw27UI.closeModal=closeModal;
   if(invalid)preview=invalid.rule.msg||'El enemigo está fuera del alcance.';
   else if(allRules.length){
    preview='Ataque físico combinado: '+physicalAttack+' − defensa '+e.defense+' = daño físico '+physicalDamage+'. Daño mágico puro: '+magicDamage+'. Daño total: '+totalDamage+'. HP restante: '+Math.max(0,e.hp-totalDamage)+'/'+(e.maxHP||e.hp)+'.';
-   if(physical.length&&!physicalValid)preview+=' El ataque físico no supera la defensa; solo se aplicará el daño mágico.';
+   if(physical.length&&!physicalValid)preview+=' El ataque físico no supera la defensa; si no hay daño mágico, al confirmar se indicará el motivo y no se gastarán los dados.';
   }
-  const valid=allRules.length>0&&!invalid&&(!physical.length||physicalValid||magicDamage>0);
+  const valid=allRules.length>0&&!invalid;
   const defChoices=actionDice().filter(d=>!used.includes(d.id)&&d.value<=5);
   const shieldChoices=actionDice().filter(d=>!used.includes(d.id)&&d.value<=3);
   const defOptions=defChoices.map(d=>'<option value="'+d.id+'">D'+d.id+' · '+d.color+' · '+d.value+'</option>').join('');
@@ -1045,6 +1045,7 @@ window.__fw27UI=window.__fw27UI||{};window.__fw27UI.closeModal=closeModal;
   if($('ctxRemoveShield'))$('ctxRemoveShield').onclick=()=>{activeCombat.shieldDie=null;renderCombatModal()};
   $('ctxResolve').onclick=()=>{const result=resolveConfiguredCombat(pos,activeCombat.attacks,[...activeCombat.defense],activeCombat.shieldDie);if(!result.ok){$('ctxCombatFeedback').textContent=result.msg;return}if(e.defeated||e.hp<=0){closeModal();combatModalTarget=null}else{closeModal();addLog('El enemigo sobrevive: se espera el aviso de fin de turno y la elección del siguiente turno.')}};
  }
+ window.__fw27UI=window.__fw27UI||{};window.__fw27UI.renderCombatModal=renderCombatModal;
  function openTrap(){
   const pos=currentPos,c=cells[pos];
   if(pendingTrap!==pos||c?.trapDone)return;
@@ -2096,7 +2097,7 @@ renderActions=function(){
    const shieldSlot=ev.target.closest?.('[data-fw-shield-slot]');
    const attackSlot=ev.target.closest?.('[data-attack-slot]');
    if(!defenseSlot&&!shieldSlot&&!attackSlot)return;
-   if(attackSlot){const [attackMode,attackIndex]=attackSlot.dataset.attackSlot.split(':');const index=Number(attackIndex);const assigned=activeCombat.attacks?.[attackMode];if(assigned&&assigned[index]!==undefined){ev.preventDefault();ev.stopPropagation();ev.stopImmediatePropagation();assigned.splice(index,1);renderCombatModal();return}}
+   if(attackSlot){const [attackMode,attackIndex]=attackSlot.dataset.attackSlot.split(':');const index=Number(attackIndex);const assigned=activeCombat.attacks?.[attackMode];if(assigned&&assigned[index]!==undefined){ev.preventDefault();ev.stopPropagation();ev.stopImmediatePropagation();assigned.splice(index,1);window.__fw27UI?.renderCombatModal?.();return}}
    if(defenseSlot&&activeCombat.defense.length){$('ctxRemoveDef')?.click();return}
    if(shieldSlot&&activeCombat.shieldDie){$('ctxRemoveShield')?.click();return}
    ev.preventDefault();ev.stopPropagation();ev.stopImmediatePropagation();
