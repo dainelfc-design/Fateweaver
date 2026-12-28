@@ -1220,6 +1220,12 @@ function renderCharacterSetup(){
   const main=mode==='two'?items[0]?.name:(startingGearCatalog[first]?.name||'—');
   const off=mode==='two'?'—':(startingGearCatalog[second]?.name||'—');
   const valid=mode==='two'?!!startingGearCatalog[heavy]:oneHandValid();
+  if(valid){
+   window.__fwStartingItems=[...ids];
+   const key=mode==='two'?'bastard':'daggers';
+   gearProfiles[key]={label:mode==='two'?startingGearCatalog[heavy].name:(startingGearCatalog[first].name+' + '+startingGearCatalog[second].name),hands:mode==='two'?'Arma de dos manos':'Dos piezas de una mano',main,off,kind:mode==='two'?'two':'one'};
+   selectedGear=key;
+  }
   const summary=$('setupSummary');
   if(summary)summary.innerHTML='<b>'+r.name+' · '+(mode==='two'?'Equipo de dos manos':'Equipo de una mano')+'</b><p>Salud: '+r.hp+' · Dados: 🟥 '+r.dice.filter(x=>x==='red').length+', 🟩 '+r.dice.filter(x=>x==='green').length+', 🟦 '+r.dice.filter(x=>x==='blue').length+'</p><p>Mano principal: '+main+'<br>Mano secundaria: '+off+'<br>Armadura: Armadura Ligera (equipada automáticamente)</p><p class="small">'+(valid?'Selección válida.':'Selecciona dos piezas distintas: un arma para la mano principal y una segunda arma o escudo para la mano secundaria.')+'</p>';
   $('confirmSetup').disabled=!valid;
