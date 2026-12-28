@@ -74,6 +74,17 @@ Los mismos conceptos de rango se aplican cuando el jugador ataca a los enemigos:
 - Si varios enemigos pueden atacar durante la misma activación, todos sus ataques se resuelven simultáneamente y el daño se aplica en conjunto.
 - Si por motivos de implementación o seguimiento es necesario procesar los ataques individualmente, se utiliza el orden de aparición de los enemigos. Este orden de procesamiento no permite al jugador reaccionar entre ataques.
 
+## Contraataque durante el combate del jugador
+
+Esta regla es distinta de la activación de enemigos descrita anteriormente. Cuando el jugador ataca a un enemigo, este realiza como máximo un contraataque durante esa ronda, incluso si el jugador utiliza más de un arma.
+
+1. Se comparan los valores totales generados por los ataques cuerpo a cuerpo, a distancia y mágicos realizados por el jugador. Se elige el tipo que haya generado el valor más alto.
+2. Si dos o más tipos generan el mismo valor, el enemigo utiliza el tipo cuyo valor de contraataque indicado en su ficha sea mayor.
+3. Si los valores de contraataque también empatan, se elige el tipo que causaría más daño efectivo al jugador después de aplicar su defensa.
+4. El daño del contraataque es el valor de contraataque elegido en la ficha del enemigo más el valor del dado de mayor valor utilizado en el ataque del jugador correspondiente.
+
+Si el ataque del jugador derrota al enemigo, este no realiza el contraataque.
+
 ## Recompensas por derrotar enemigos
 
 Todos los enemigos derrotados otorgan al jugador una recompensa. Al derrotar a un enemigo, el jugador debe escoger una de las siguientes opciones:
