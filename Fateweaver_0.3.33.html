@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Fateweaver: A Delving Dice Game · 0.3.28</title>
+<title>Fateweaver: A Delving Dice Game · 0.3.33</title>
 <style>
 :root{--bg:#10131b;--panel:#1a2030;--panel2:#222b3e;--ink:#edf1f8;--muted:#aab5c8;--line:#3a465d;--gold:#e5bd70;--blue:#83b9ee;--green:#8bd2ad;--red:#e58c8c}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#202a3d,#10131b 65%);color:var(--ink);font:15px/1.45 system-ui,-apple-system,Segoe UI,sans-serif}
@@ -149,7 +149,7 @@ button:hover{border-color:var(--gold);filter:brightness(1.1)}button:disabled{opa
 </div>
 
 <main>
-  <h1>Fateweaver <small style="font-size:12px;color:#d6b56f">0.3.28</small></h1>
+  <h1>Fateweaver <small style="font-size:12px;color:#d6b56f">0.3.33</small></h1>
   <p class="sub">A Dungeon Crawler Against Fate · exploración, combate y destino</p>
   <div class="toolbar">
     <button class="primary" id="newGame">Generar mazmorra</button>
@@ -3719,7 +3719,7 @@ const oldReset=resetActionState;resetActionState=function(){oldReset()};
  function openCombat(pos){
   const enemy=enemyFor(pos);if(!enemy||!enemy.active)return;
   const l=loadout();
-  state={target:Number(pos),attacks:{},armorDie:null,shieldDie:null,modes:{}};
+  state={target:Number(pos),attacks:{},attack:[],defense:[],armorDie:null,shieldDie:null,weapon:weaponSetup,modes:{}};
   l.weapons.forEach(w=>{state.attacks[w.slot]=[];state.modes[w.slot]=w.item.mode==='hybrid'?'melee':w.item.mode;});
   activeCombat=state;combatModalTarget=Number(pos);render();
  }
@@ -3878,4 +3878,4 @@ const oldReset=resetActionState;resetActionState=function(){oldReset()};
 })();
 </script>
 
-<!-- Fateweaver 0.3.28: combat assignment is independent per equipped weapon; allow valid first-die staging and filter inline choices. -->
+<!-- Fateweaver 0.3.33: combat assignment is independent per equipped weapon; allow valid first-die staging and filter inline choices. -->
