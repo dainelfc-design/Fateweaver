@@ -549,7 +549,7 @@ function enemyInMelee(){return !window.__fwEquipmentAPI?.has('shadowCloak')&&!!l
 function actionDice(){return dicePhase==='actions'?availableDice().filter(d=>!spentDice.has(d.id)):[]}
 function consumeDie(id){if(!actionDice().some(d=>d.id===Number(id)))return false;spentDice.add(Number(id));return true}
 function adjacentEnemyTargets(){const weapon=testWeapons[weaponSetup];const ranged=weaponSetup!=='daggers' && weaponSetup!=='daggerShield' ? true : false;return Object.keys(enemyState).map(Number).filter(pos=>{const e=liveEnemyAt(pos);if(!e||!e.active)return false;if(pos===currentPos)return true;const n=neighbors(currentPos).find(x=>x.pos===pos);if(!n||!connectedTo(currentPos,pos,cells[pos].rotation))return false;return weaponSetup==='bastard'?false:true})}
-function weaponLabel(){return weaponSetup==='daggers'?'Dos dagas':weaponSetup==='daggerShield'?'Daga y escudo':'Espada bastarda'}
+function weaponLabel(){const api=window.__fwEquipmentAPI;if(!api)return weaponSetup;const e=api.state().equipped;return [e.main,e.off].filter(id=>id&&api.item(id)?.mode).map(id=>api.item(id).name).join(' + ')||'Sin arma'}
 function movementOptions(){return actionDice()}
 function beginMovement(){if(combatLock||!actionDice().length)return;const sel=document.getElementById('moveDie');if(!sel||!sel.value)return;const d=dice.find(x=>x.id===Number(sel.value));if(!d)return;saveUndoState();if(!consumeDie(d.id))return;movementPoints=d.color==='green'&&!window.__fwEquipmentAPI?.hasHeavyArmor()?2:1;selectedMoveDie=d.id;renderActions();$('actionStatus').textContent=`Movimiento iniciado: ${movementPoints} punto(s). Selecciona una habitación conectada en el mapa.`}
 function moveMeeple(pos){
@@ -559,7 +559,7 @@ function moveMeeple(pos){
  $('log').innerHTML=history.map(x=>`<li>${x}</li>`).join('');draw();renderSelection();renderActions();
 }
 const originalConfirmReveal=confirmReveal;
-confirmReveal=function(){if(movementPoints<=0||combatLock){$('actionStatus').textContent='Necesitas puntos de movimiento para entrar en una habitación.';return}const target=selected;if(target===null)return;const old=currentPos;originalConfirmReveal();if(currentPos!==old){movementPoints--;const e=liveEnemyAt(currentPos);if(e){e.active=true;combatLock=true;history.unshift(`Enemigo activo en la habitación ${currentPos}. Movimiento interrumpido.`)}else if(cells[currentPos].roomKind==='trap'&&!cells[currentPos].trapDone){cells[currentPos].trapAttempted=false;cells[currentPos].trapAvoided=false;pendingTrap=currentPos;history.unshift('Dardos Venenosos: debes intentar evitarlos.')} $('log').innerHTML=history.map(x=>`<li>${x}</li>`).join('');renderActions();draw()}};
+confirmReveal=function(){if(movementPoints<=0||combatLock){$('actionStatus').textContent='Necesitas puntos de movimiento para entrar en una habitación.';return}const target=selected;if(target===null)return;const old=currentPos;originalConfirmReveal();if(currentPos!==old){movementPoints--;const e=liveEnemyAt(currentPos);if(e){e.active=true;combatLock=!window.__fwEquipmentAPI?.has('shadowCloak');history.unshift(`Enemigo activo en la habitación ${currentPos}. Movimiento interrumpido.`)}else if(cells[currentPos].roomKind==='trap'&&!cells[currentPos].trapDone){cells[currentPos].trapAttempted=false;cells[currentPos].trapAvoided=false;pendingTrap=currentPos;history.unshift('Dardos Venenosos: debes intentar evitarlos.')} $('log').innerHTML=history.map(x=>`<li>${x}</li>`).join('');renderActions();draw()}};
 function roomInteraction(){const c=cells[currentPos];return c&&c.interaction&&!c.interactionDone?c.interaction:null}
 function interactRoom(){const type=roomInteraction();const sel=$('interactDie');if(!type||!sel||!sel.value)return;const d=dice.find(x=>x.id===Number(sel.value));if(!d||!actionDice().some(x=>x.id===d.id))return;
  if(type==='Buscar'){
@@ -624,7 +624,7 @@ function renderActions(){const box=$('actionControls');if(!box)return;const avai
  html+=`<div class="action-grid"><div class="action-card"><h3>Moverse</h3><p>${locked?'Bloqueado por enemigo cuerpo a cuerpo.':movementPoints?`Puntos de movimiento: ${movementPoints}`:'Gasta un dado: verde = 2 pasos; otros = 1.'}</p><select id="moveDie"><option value="">Dado para mover</option>${dieOpts}</select><button id="moveStart" ${locked||!avail.length?'disabled':''}>Iniciar movimiento</button></div>`;
  const interaction=roomInteraction();html+=`<div class="action-card"><h3>Interactuar</h3><p>${interaction?interaction:'No disponible en esta habitación.'}</p>${interaction?`<select id="interactDie"><option value="">Dado</option>${dieOpts}</select><button id="interactBtn" ${locked||!avail.length?'disabled':''}>Resolver interacción</button>`:''}</div>`;
  html+=`<div class="action-card"><h3>Previsión</h3><p>Revela una habitación adyacente sin entrar. Solo dado azul.</p><select id="foresightDie"><option value="">Dado azul</option>${avail.filter(d=>d.color==='blue').map(d=>`<option value="${d.id}">D${d.id} · azul · ${d.value}</option>`).join('')}</select><button id="foresightBtn" ${locked||!avail.some(d=>d.color==='blue')?'disabled':''}>Previsión</button></div>`;
- if(pendingTrap!==null){const trap=cells[pendingTrap];html+=`<div class="action-card"><h3>Dardos Venenosos</h3>${!trap.trapAttempted?`<p>Debes intentar evitarlos: dado de valor 4+; si es verde, +1. Fallo: 2 de daño.</p><select id="trapDie"><option value="">Dado para evitar</option>${dieOpts}</select><button id="avoidTrap">Intentar evitar</button>`:`<p>Intento resuelto. Puedes desactivar la trampa con un dado verde 4+ o continuar.</p><select id="disarmDie"><option value="">Dado verde 4+</option>${avail.filter(d=>d.color==='green'&&d.value>=4).map(d=>`<option value="${d.id}">D${d.id} · ${d.value}</option>`).join('')}</select><button id="disarmTrap">Desactivar trampa</button><button id="continueTrap">Continuar</button>`}</div>`}
+ if(pendingTrap!==null){const trap=cells[pendingTrap];html+=`<div class="action-card"><h3>Dardos Venenosos</h3>${!trap.trapAttempted?`<p>Debes intentar evitarlos: dado de valor '+(window.__fwEquipmentAPI?.hasSet('thief',2)?'3+':'4+')+'; si es verde, +1. Fallo: 2 de daño.</p><select id="trapDie"><option value="">Dado para evitar</option>${dieOpts}</select><button id="avoidTrap">Intentar evitar</button>`:`<p>Intento resuelto. Puedes desactivar la trampa con un dado verde 4+ o continuar.</p><select id="disarmDie"><option value="">Dado verde 4+</option>${avail.filter(d=>d.color==='green'&&d.value>=4).map(d=>`<option value="${d.id}">D${d.id} · ${d.value}</option>`).join('')}</select><button id="disarmTrap">Desactivar trampa</button><button id="continueTrap">Continuar</button>`}</div>`}
  html+=`<div class="action-card"><h3>Combate</h3><p>${nearby.length?nearby.map(p=>`Esqueleto · sala ${p} · HP ${liveEnemyAt(p).hp} · Def. 4 · Mov. 2`).join('<br>'):'No hay enemigos activos en rango.'}</p><label class="small">Configuración <select id="weaponSetup"><option value="daggers" ${weaponSetup==='daggers'?'selected':''}>Dos dagas</option><option value="daggerShield" ${weaponSetup==='daggerShield'?'selected':''}>Daga y escudo</option><option value="bastard" ${weaponSetup==='bastard'?'selected':''}>Espada bastarda</option></select></label>${nearby.length?`<select id="combatTarget">${nearby.map(p=>`<option value="${p}">Sala ${p}</option>`).join('')}</select><button id="combatBegin" ${avail.length?'':'disabled'}>Asignar dados</button>`:''}</div></div>`;
  if(activeCombat){const weapon=testWeapons[weaponSetup].find(x=>x.kind==='dagger'||x.kind==='bastard')||testWeapons[weaponSetup][0];html+=`<div class="action-card" style="margin-top:8px"><h3>Asignación de combate</h3><p>${weapon.name}: ${activeCombat.attack.length}/${weaponSetup==='daggers'?4:weapon.slots} dados, suma ${assignedValue(activeCombat.attack)}/${weaponSetup==='daggers'?8:weapon.max}. Cada dado rojo suma +1 ataque. Con dos dagas, cada pareja de dados ocupa una daga y su suma no puede superar 4.</p><select id="attackDie"><option value="">Dado de ataque</option>${dieOpts}</select><button id="addAttack">Añadir al ataque</button><p>Armadura ligera: 1 dado, máximo 5.</p><select id="defenseDie"><option value="">Dado defensivo</option>${avail.filter(d=>d.value<=5).map(d=>`<option value="${d.id}">D${d.id} · ${d.color} · ${d.value}</option>`).join('')}</select><button id="addDefense">Añadir a armadura</button>${weaponSetup==='daggerShield'?`<p>Escudo: 1 dado, máximo 3.</p><select id="shieldDie"><option value="">Dado de escudo</option>${avail.filter(d=>d.value<=3).map(d=>`<option value="${d.id}">D${d.id} · ${d.color} · ${d.value}</option>`).join('')}</select><button id="addShield">Añadir al escudo</button>`:''}<button class="primary" id="resolveCombat">Atacar</button><p id="combatFeedback" class="small"></p></div>`}
  html+=`<div class="actions"><button id="endTurn" class="danger">Terminar turno</button></div><p class="small">El movimiento pendiente se pierde al entrar en una sala con enemigo. Terminar turno permite preparar dados nuevos y volver a moverte.</p>`;box.innerHTML=html;
@@ -860,10 +860,10 @@ newGame();
  const oldReset=resetActionState;
  resetActionState=function(){oldReset();enemyState={};enemySpawned={};Object.keys(cells).forEach(k=>{if(revealed.has(Number(k))&&cells[k].roomKind==='enemy')makeEnemy(Number(k))});pendingFightChoice=false;combatDisengaged=false;turnChoice.classList.remove('open')};
  const oldConfirm=confirmReveal;
- confirmReveal=function(){const pos=selected,wasRevealed=pos!==null&&revealed.has(pos);oldConfirm();if(pos!==null&&currentPos===pos&&revealed.has(pos)&&cells[pos]?.roomKind==='enemy'){const e=ensureEnemy(pos);if(e){e.active=true;combatLock=true;if(!wasRevealed){playerHP=Math.max(0,playerHP-1);logAction('Encuentras un enemigo al descubrir la habitación: pierdes 1 HP.')}}}draw();renderActions()};
+ confirmReveal=function(){const pos=selected,wasRevealed=pos!==null&&revealed.has(pos);oldConfirm();if(pos!==null&&currentPos===pos&&revealed.has(pos)&&cells[pos]?.roomKind==='enemy'){const e=ensureEnemy(pos);if(e){e.active=true;combatLock=!window.__fwEquipmentAPI?.has('shadowCloak');if(!wasRevealed){playerHP=Math.max(0,playerHP-1);logAction('Encuentras un enemigo al descubrir la habitación: pierdes 1 HP.')}}}draw();renderActions()};
  const oldEnemyInMelee=enemyInMelee;enemyInMelee=function(){return combatDisengaged?false:oldEnemyInMelee()};
  const oldMove=moveMeeple;
- moveMeeple=function(pos){combatDisengaged=false;if(cells[pos]?.roomKind==='enemy'&&!enemySpawned[pos])makeEnemy(pos);oldMove(pos);if(revealed.has(pos)&&cells[pos]?.roomKind==='enemy'){const e=ensureEnemy(pos);if(e&&!e.defeated){e.active=true;combatLock=true}}draw();renderActions()};
+ moveMeeple=function(pos){combatDisengaged=false;if(cells[pos]?.roomKind==='enemy'&&!enemySpawned[pos])makeEnemy(pos);oldMove(pos);if(revealed.has(pos)&&cells[pos]?.roomKind==='enemy'){const e=ensureEnemy(pos);if(e&&!e.defeated){e.active=true;combatLock=!window.__fwEquipmentAPI?.has('shadowCloak')}}draw();renderActions()};
  const oldPreview=previewRoomFromModal;
  previewRoomFromModal=function(){const pos=roomModalTarget;oldPreview();if(pos!==null&&revealed.has(pos)&&cells[pos]?.roomKind==='enemy'){const e=ensureEnemy(pos);if(e)e.active=true}draw();renderActions()};
  // El enemigo solo existe desde que su habitación se revela; regresar no lo duplica.
@@ -972,7 +972,7 @@ window.__fw27UI=window.__fw27UI||{};window.__fw27UI.closeModal=closeModal;
   const out=[];
   for(const [slot,id] of [['main',api.state().equipped.main],['off',api.state().equipped.off]]){
    const item=api.item(id);if(!item||!item.mode)continue;
-   if(item.mode==='hybrid'){out.push(slot+'_arcaneMelee',slot+'_arcaneMagic')}
+   if(item.mode==='hybrid'){out.push(slot+'_arcaneRod_arcaneMelee',slot+'_arcaneRod_arcaneMagic')}
    else out.push(slot+'_'+id);
   }
   return out;
@@ -1009,14 +1009,14 @@ window.__fw27UI=window.__fw27UI||{};window.__fw27UI.closeModal=closeModal;
    let slots='';
    for(let i=0;i<2;i++){const d=ids[i]?dice.find(x=>x.id===ids[i]):null;slots+='<button type="button" class="combat-slot '+(d?'filled':'')+'" data-attack-slot="'+mode+':'+i+'">'+(d?dieCard(d)+'<small>Toca para retirar</small>':'＋<small>Espacio libre</small>')+'</button>'}   const choices=actionDice().filter(d=>!used.includes(d.id)&&canStageAttackDie(mode,ids,d));
    const options=choices.map(d=>'<option value="'+d.id+'">D'+d.id+' · '+d.color+' · '+d.value+'</option>').join('');
-   const note=rule?(rule.ok?(rule.magic?'Daño mágico puro: '+rule.damage+'.':'Ataque asignado: '+(assignedValue(ids)+rule.bonus)+'.'):rule.msg):(ids.length?((mode==='wand'||mode==='staffMagic')?'Falta un segundo dado azul.':''):choices.length?'Puedes dejar esta arma sin usar.':actionDice().some(d=>!used.includes(d.id))?'No hay dados disponibles que cumplan las restricciones de esta arma.':'No quedan dados disponibles.');
+   const note=rule?(rule.ok?(rule.magic?'Daño mágico puro: '+rule.damage+'.':'Ataque asignado: '+(assignedValue(ids)+rule.bonus)+'.'):rule.msg):(ids.length?(fwModeKind(mode)==='magic'?'Falta un segundo dado azul.':''):choices.length?'Puedes dejar esta arma sin usar.':actionDice().some(d=>!used.includes(d.id))?'No hay dados disponibles que cumplan las restricciones de esta arma.':'No quedan dados disponibles.');
    groups+='<section class="combat-assignment" data-weapon-group="'+mode+'"><b>'+combatModeLabel(mode)+'</b><div class="combat-slots">'+slots+'</div><div class="combat-pick"><select id="ctxAtkDie-'+mode+'"><option value="">Elegir dado</option>'+options+'</select><button type="button" data-add-attack="'+mode+'" '+(choices.length&&ids.length<2?'':'disabled')+'>Añadir</button></div><p class="small">'+note+'</p></section>';
   });
   const allRules=modes.map(mode=>({mode:mode,ids:activeCombat.attacks[mode],rule:activeCombat.attacks[mode].length?configuredAttackRules(mode,activeCombat.attacks[mode]):null})).filter(x=>x.ids.length);
   const invalid=allRules.find(x=>!x.rule.ok||!canUseConfiguredAttack(pos,x.mode));
   const physical=allRules.filter(x=>!x.rule.magic);
   const closeRangePenalty=pos===currentPos&&physical.some(x=>x.mode==='bow')?1:0;
-  const physicalAttack=Math.max(0,physical.reduce((n,x)=>n+assignedValue(x.ids)+x.rule.bonus,0)-closeRangePenalty);
+  const physicalAttack=Math.max(0,physical.reduce((n,x)=>n+assignedValue(x.ids)+x.rule.bonus,0)+(physical.some(x=>x.rule.kind==='melee')&&window.__fwEquipmentAPI.hasSet('warrior',2)?1:0)-closeRangePenalty);
   const physicalValid=physical.length>0&&physicalAttack>e.defense;
   const physicalDamage=physical.length?Math.max(0,physicalAttack-e.defense):0;
   const magicDamage=allRules.filter(x=>x.rule.magic).reduce((n,x)=>n+x.rule.damage,0);
@@ -1049,7 +1049,7 @@ window.__fw27UI=window.__fw27UI||{};window.__fw27UI.closeModal=closeModal;
    if(!id||activeCombat.attacks[mode].length>=2||currentUsed.includes(id))return;
    const trial=[...activeCombat.attacks[mode],id],test=configuredAttackRules(mode,trial);
    // Wand/staff magic require exactly two blue dice, but allow the first blue die to be staged.
-   const partialMagicPair=(mode==='wand'||mode==='staffMagic')&&trial.length===1&&dice.find(d=>d.id===id)?.color==='blue';
+   const partialMagicPair=fwModeKind(mode)==='magic'&&trial.length===1&&dice.find(d=>d.id===id)?.color==='blue';
    if(!test.ok&&!partialMagicPair){$('ctxCombatFeedback').textContent=test.msg;return}
    activeCombat.attacks[mode].push(id);renderCombatModal();
   });
@@ -1057,9 +1057,9 @@ window.__fw27UI=window.__fw27UI||{};window.__fw27UI.closeModal=closeModal;
    const [mode,index]=b.dataset.attackSlot.split(':'),i=Number(index);
    if(activeCombat.attacks[mode]?.[i]){activeCombat.attacks[mode].splice(i,1);renderCombatModal();ev.stopPropagation()}
   });
-  $('ctxAddDef').onclick=()=>{const id=Number($('ctxDefDie').value),d=dice.find(x=>x.id===id),currentUsed=[...modes.flatMap(m=>activeCombat.attacks[m]),...activeCombat.defense,...(activeCombat.shieldDie?[activeCombat.shieldDie]:[])];if(!d||d.value>5||currentUsed.includes(id)||activeCombat.defense.length)return;activeCombat.defense.push(id);renderCombatModal()};
+  $('ctxAddDef').onclick=()=>{const id=Number($('ctxDefDie').value),d=dice.find(x=>x.id===id),currentUsed=[...modes.flatMap(m=>activeCombat.attacks[m]),...activeCombat.defense,...(activeCombat.shieldDie?[activeCombat.shieldDie]:[])];if(!d||d.value>armorMax||currentUsed.includes(id)||activeCombat.defense.length)return;activeCombat.defense.push(id);renderCombatModal()};
   if($('ctxRemoveDef'))$('ctxRemoveDef').onclick=()=>{activeCombat.defense=[];renderCombatModal()};
-  if($('ctxAddShield'))$('ctxAddShield').onclick=()=>{const id=Number($('ctxShieldDie').value),d=dice.find(x=>x.id===id),currentUsed=[...modes.flatMap(m=>activeCombat.attacks[m]),...activeCombat.defense,...(activeCombat.shieldDie?[activeCombat.shieldDie]:[])];if(!d||d.value>3||currentUsed.includes(id)||activeCombat.shieldDie)return;activeCombat.shieldDie=id;renderCombatModal()};
+  if($('ctxAddShield'))$('ctxAddShield').onclick=()=>{const id=Number($('ctxShieldDie').value),d=dice.find(x=>x.id===id),currentUsed=[...modes.flatMap(m=>activeCombat.attacks[m]),...activeCombat.defense,...(activeCombat.shieldDie?[activeCombat.shieldDie]:[])];if(!d||d.value>shieldMax||currentUsed.includes(id)||activeCombat.shieldDie)return;activeCombat.shieldDie=id;renderCombatModal()};
   if($('ctxRemoveShield'))$('ctxRemoveShield').onclick=()=>{activeCombat.shieldDie=null;renderCombatModal()};
   $('ctxResolve').onclick=()=>{const result=resolveConfiguredCombat(pos,activeCombat.attacks,[...activeCombat.defense],activeCombat.shieldDie);if(!result.ok){$('ctxCombatFeedback').textContent=result.msg;return}if(e.defeated||e.hp<=0){closeModal();combatModalTarget=null}else{closeModal();addLog('El enemigo sobrevive: se espera el aviso de fin de turno y la elección del siguiente turno.')}};
  }
@@ -1069,7 +1069,7 @@ window.__fw27UI=window.__fw27UI||{};window.__fw27UI.closeModal=closeModal;
   if(pendingTrap!==pos||c?.trapDone)return;
   const avail=actionDice();
   if(!c.trapAttempted){
-   openModal(`<h2>¡Trampa! · Habitación ${pos}</h2><p>Dardos venenosos. Elige un dado para intentar evitarlos: valor 4+; un dado verde obtiene +1. Fallar causa 3 de daño.</p><div class="fw-trap-note">Selecciona una ficha de dado. Los dados se muestran por color y valor.</div><div class="fw-die-picker" id="fwTrapAvoidPicker">${avail.map(d=>`<button type="button" class="mini-die ${d.color}" data-trap-avoid="${d.id}" title="Dado ${d.id} · ${d.color} · ${d.value}" aria-label="Dado ${d.id}, ${d.color}, valor ${d.value}">${d.value}</button>`).join('')||'<span class="small">No hay dados disponibles para intentar evitar la trampa.</span>'}</div>`);
+   openModal(`<h2>¡Trampa! · Habitación ${pos}</h2><p>Dardos venenosos. Elige un dado para intentar evitarlos: valor '+(window.__fwEquipmentAPI?.hasSet('thief',2)?'3+':'4+')+'; un dado verde obtiene +1. Fallar causa 3 de daño.</p><div class="fw-trap-note">Selecciona una ficha de dado. Los dados se muestran por color y valor.</div><div class="fw-die-picker" id="fwTrapAvoidPicker">${avail.map(d=>`<button type="button" class="mini-die ${d.color}" data-trap-avoid="${d.id}" title="Dado ${d.id} · ${d.color} · ${d.value}" aria-label="Dado ${d.id}, ${d.color}, valor ${d.value}">${d.value}</button>`).join('')||'<span class="small">No hay dados disponibles para intentar evitar la trampa.</span>'}</div>`);
    content.querySelectorAll('[data-trap-avoid]').forEach(b=>b.onclick=()=>{
     const d=actionDice().find(x=>x.id===Number(b.dataset.trapAvoid));
     if(!d)return;saveUndoState();if(!consumeDie(d.id))return;
@@ -1130,7 +1130,7 @@ window.__fw27UI=window.__fw27UI||{};window.__fw27UI.openTrap=openTrap;
       movementPoints=Math.max(0,movementPoints-1);
       if(!movementPoints)selectedMoveDie=null;
       const e=enemyFor(pos);
-      if(e&&!e.defeated){e.active=true;combatLock=true;movementPoints=0;addLog(`Entrada en sala ${pos}: enemigo presente; movimiento bloqueado.`)}
+      if(e&&!e.defeated){e.active=true;combatLock=!window.__fwEquipmentAPI?.has('shadowCloak');if(!window.__fwEquipmentAPI?.has('shadowCloak'))movementPoints=0;addLog(window.__fwEquipmentAPI?.has('shadowCloak')?'Capa de Sombras: entras en la sala con enemigo sin interrumpir el movimiento.':`Entrada en sala ${pos}: enemigo presente; movimiento bloqueado.`)}
       else if(cells[pos].roomKind==='trap'&&!cells[pos].trapDone){cells[pos].trapAttempted=false;cells[pos].trapAvoided=false;pendingTrap=pos;combatLock=true;addLog(`Entrada en sala ${pos}: trampa activada; movimiento bloqueado.`)}
     }
     draw();renderActions();return;
@@ -1145,7 +1145,7 @@ window.__fw27UI=window.__fw27UI||{};window.__fw27UI.openTrap=openTrap;
 };
  // Indicadores y clics del tablero gestionados por el enrutador único v0.1.
  const baseDraw=draw;draw=function(){baseDraw();const threat=currentThreat();const tile=document.querySelectorAll('.tile')[currentPos-1];if(tile){tile.classList.toggle('safe-current',!threat);tile.classList.toggle('current',true)}const targets=validRangedTargets();targets.forEach(pos=>{const t=document.querySelectorAll('.tile')[pos-1];if(t)t.classList.add('enemy-target')});document.querySelectorAll('.tile').forEach((t,i)=>{if(lockedNow()&&i+1!==currentPos)t.classList.remove('movable')});};
- const oldConfirmReveal=confirmReveal;confirmReveal=function(){const before=currentPos,target=selected,wasRevealed=target===null?true:revealed.has(target),wasMovement=movementPlacement,hpBefore=playerHP;oldConfirmReveal();if(currentPos!==before){const e=enemyFor(currentPos);if(e){e.active=true;combatLock=true;combatDisengaged=false;if(wasMovement&&!wasRevealed&&cells[currentPos]?.roomKind==='enemy'){movementPoints=0;selectedMoveDie=null;if(playerHP<hpBefore){openModal(`<h2>¡Has entrado en una habitación con un enemigo!</h2><p>Al descubrir la habitación, el enemigo te ha sorprendido y recibes <b>1 punto de daño</b>.</p><p><b>El movimiento se interrumpe aquí y pierdes los puntos de movimiento restantes</b> del dado utilizado.</p><p>Salud: <b>${playerHP}/${maxHealth}</b>.</p><div class="actions"><button class="primary" id="fwDiscoveryEnemyClose">Continuar al combate</button></div>`);document.getElementById('fwDiscoveryEnemyClose')?.addEventListener('click',closeModal)}}addLog(`Entrada en habitación ${currentPos}: enemigo activado; movimiento bloqueado. Pulsa el icono del enemigo para combatir.`)}else if(pendingTrap===currentPos){addLog(`Entrada en habitación ${currentPos}: trampa activada; movimiento bloqueado.`)}else addLog(`Meeple movido a habitación ${currentPos}.`);draw();refreshContext()}};
+ const oldConfirmReveal=confirmReveal;confirmReveal=function(){const before=currentPos,target=selected,wasRevealed=target===null?true:revealed.has(target),wasMovement=movementPlacement,hpBefore=playerHP;oldConfirmReveal();if(currentPos!==before){const e=enemyFor(currentPos);if(e){e.active=true;combatLock=!window.__fwEquipmentAPI?.has('shadowCloak');combatDisengaged=false;if(wasMovement&&!wasRevealed&&cells[currentPos]?.roomKind==='enemy'&&!window.__fwEquipmentAPI?.has('shadowCloak')){movementPoints=0;selectedMoveDie=null;if(playerHP<hpBefore){openModal(`<h2>¡Has entrado en una habitación con un enemigo!</h2><p>Al descubrir la habitación, el enemigo te ha sorprendido y recibes <b>1 punto de daño</b>.</p><p><b>El movimiento se interrumpe aquí y pierdes los puntos de movimiento restantes</b> del dado utilizado.</p><p>Salud: <b>${playerHP}/${maxHealth}</b>.</p><div class="actions"><button class="primary" id="fwDiscoveryEnemyClose">Continuar al combate</button></div>`);document.getElementById('fwDiscoveryEnemyClose')?.addEventListener('click',closeModal)}}addLog(`Entrada en habitación ${currentPos}: enemigo activado; movimiento bloqueado. Pulsa el icono del enemigo para combatir.`)}else if(pendingTrap===currentPos){addLog(`Entrada en habitación ${currentPos}: trampa activada; movimiento bloqueado.`)}else addLog(`Meeple movido a habitación ${currentPos}.`);draw();refreshContext()}};
  // Fin de turno y elección del siguiente turno, sin abrir el panel general.
  const yes=$('continueFight'),no=$('leaveFight');const priorYes=yes?.onclick,priorNo=no?.onclick;if(yes)yes.onclick=()=>{if(!liveEnemyAt(currentPos))return;if(priorYes)priorYes();closeModal();if(liveEnemyAt(currentPos)){addLog('Nuevo turno: se elige continuar el combate.');openCombat(currentPos)}};
  if(no)no.onclick=()=>{if(priorNo)priorNo();closeModal();addLog('Nuevo turno: el jugador decide moverse; el enemigo permanece vivo en su habitación.');renderActions();draw()};
@@ -1250,7 +1250,7 @@ function playerDistanceLineOfSight(from,to){
 }
 function fwModeItem(mode){
  const api=window.__fwEquipmentAPI;if(!api)return null;
- const id=mode.split('_').slice(1).join('_');return api.item(id)?{id,item:api.item(id),slot:mode.split('_')[0],hybrid:mode.endsWith('_arcaneMagic')||mode.endsWith('_arcaneMelee')}:null;
+ const suffix=mode.split('_').slice(1).join('_');const id=suffix.startsWith('arcaneRod_')?'arcaneRod':suffix;return api.item(id)?{id,item:api.item(id),slot:mode.split('_')[0],hybrid:mode.endsWith('_arcaneMagic')||mode.endsWith('_arcaneMelee')}:null;
 }
 function fwModeKind(mode){
  const x=fwModeItem(mode);if(!x)return null;
@@ -1284,7 +1284,7 @@ function configuredAttackRules(mode,ids){
  let bonus=attackColor?ds.filter(d=>d.color===attackColor).length*(item.bonusPerDie||1):0;
  if(kind==='melee'&&attackColor==='red'&&window.__fwEquipmentAPI.has('strengthRing'))bonus+=ds.filter(d=>d.color==='red').length;
  if(kind==='ranged'&&attackColor==='green'&&window.__fwEquipmentAPI.has('precisionRing'))bonus+=ds.filter(d=>d.color==='green').length;
- if(kind==='melee'&&window.__fwEquipmentAPI.hasSet('warrior',2))bonus++;
+ 
  return {ok:true,magic:false,kind,bonus,damage:0};
 }
 
@@ -1296,7 +1296,7 @@ function chooseCounterattack(entries,enemy,armor,pos){
   g.maxDie=Math.max(g.maxDie,...entry.ids.map(id=>dice.find(d=>d.id===id)?.value||0));
  });
  if(pos===currentPos&&groups.distance.attack>0)groups.distance.attack=Math.max(0,groups.distance.attack-1);
- const candidates=Object.values(groups).filter(g=>g.used);if(!candidates.length)return null;
+ if(groups.melee.used&&window.__fwEquipmentAPI?.hasSet('warrior',2))groups.melee.attack++;const candidates=Object.values(groups).filter(g=>g.used);if(!candidates.length)return null;
  const field={melee:'counterMelee',distance:'counterRange',magic:'counterMagic'},base=g=>Number(enemy[field[g.type]]??0),incoming=g=>Math.max(0,base(g)+g.maxDie-armor);
  const best=Math.max(...candidates.map(g=>g.attack));let tied=candidates.filter(g=>g.attack===best);
  const bestBase=Math.max(...tied.map(base));tied=tied.filter(g=>base(g)===bestBase);
@@ -1548,9 +1548,9 @@ renderActions=function(){
  function finishPortalTeleportV20(destination){
   if(!revealed.has(destination)||destination===currentPos)return;
   const from=currentPos,remainingMovement=movementPoints,remainingMoveDie=selectedMoveDie;
-  currentPos=destination;teleportMode=false;window.__fw20PortalSelectDestination=null;clearPortalHighlights();
+  currentPos=destination;if(window.__fwEquipmentAPI?.has('travelerPendant')){const targets=typeof allEnemiesAt==='function'?allEnemiesAt(destination):[liveEnemyAt(destination)].filter(Boolean);targets.forEach(target=>{if(target&&!target.defeated){target.hp=Math.max(0,target.hp-1);if(target.hp<=0){target.defeated=true;target.active=false;}}});logAction('Colgante del Viajero: 1 daño a todos los enemigos de la habitación.')}teleportMode=false;window.__fw20PortalSelectDestination=null;clearPortalHighlights();
   const enemy=liveEnemyAt(destination);
-  if(enemy){enemy.active=true;combatLock=true;pendingTrap=null;movementPoints=0;selectedMoveDie=null;}
+  if(enemy){enemy.active=true;combatLock=!window.__fwEquipmentAPI?.has('shadowCloak');pendingTrap=null;if(!window.__fwEquipmentAPI?.has('shadowCloak')){movementPoints=0;selectedMoveDie=null;}}
   else if(cells[destination]?.roomKind==='trap'&&!cells[destination].trapDone){pendingTrap=destination;combatLock=true;cells[destination].trapAttempted=false;cells[destination].trapAvoided=false;movementPoints=0;selectedMoveDie=null;}
   else{combatLock=false;pendingTrap=null;movementPoints=remainingMovement;selectedMoveDie=remainingMoveDie;}
   logAction(`Portal: teletransporte desde habitación ${from} hasta habitación ${destination}. ${enemy?'El enemigo se activa al llegar. ':''}${pendingTrap===destination?'La trampa se activa al entrar.':''}`);
