@@ -997,8 +997,7 @@ window.__fw27UI=window.__fw27UI||{};window.__fw27UI.closeModal=closeModal;
   modes.forEach(mode=>{
    const ids=activeCombat.attacks[mode],rule=ids.length?configuredAttackRules(mode,ids):null;
    let slots='';
-   for(let i=0;i<2;i++){const d=ids[i]?dice.find(x=>x.id===ids[i]):null;slots+='<button type="button" class="combat-slot '+(d?'filled':'')+'" data-attack-slot="'+mode+':'+i+'">'+(d?dieCard(d)+'<small>Toca para retirar</small>':'＋<small>Espacio libre</small>')+'</button>'}
-   const choices=actionDice().filter(d=>!used.includes(d.id)&&canStageAttackDie(mode,ids,d));
+   for(let i=0;i<2;i++){const d=ids[i]?dice.find(x=>x.id===ids[i]):null;slots+='<button type="button" class="combat-slot '+(d?'filled':'')+'" data-attack-slot="'+mode+':'+i+'">'+(d?dieCard(d)+'<small>Toca para retirar</small>':'＋<small>Espacio libre</small>')+'</button>'}   const choices=actionDice().filter(d=>!used.includes(d.id)&&canStageAttackDie(mode,ids,d));
    const options=choices.map(d=>'<option value="'+d.id+'">D'+d.id+' · '+d.color+' · '+d.value+'</option>').join('');
    const note=rule?(rule.ok?(rule.magic?'Daño mágico puro: '+rule.damage+'.':'Ataque asignado: '+(assignedValue(ids)+rule.bonus)+'.'):rule.msg):(ids.length?((mode==='wand'||mode==='staffMagic')?'Falta un segundo dado azul.':''):choices.length?'Puedes dejar esta arma sin usar.':actionDice().some(d=>!used.includes(d.id))?'No hay dados disponibles que cumplan las restricciones de esta arma.':'No quedan dados disponibles.');
    groups+='<section class="combat-assignment" data-weapon-group="'+mode+'"><b>'+combatModeLabel(mode)+'</b><div class="combat-slots">'+slots+'</div><div class="combat-pick"><select id="ctxAtkDie-'+mode+'"><option value="">Elegir dado</option>'+options+'</select><button type="button" data-add-attack="'+mode+'" '+(choices.length&&ids.length<2?'':'disabled')+'>Añadir</button></div><p class="small">'+note+'</p></section>';
@@ -1997,8 +1996,7 @@ renderActions=function(){
   if(!canReveal(pos)||movementPoints<=0)return;
   selected=pos;previewRot=validRotations(pos)[0]??0;foresightMode=false;movementPlacement=true;
   draw();renderSelection();renderActions();
-  logAction(`Habitación ${pos} revelada para colocación; orientación pendiente. El meeple aún no se ha movido.`);
- };
+  logAction(`Habitación ${pos} revelada para colocación; orientación pendiente. El meeple aún no se ha movido.`); };
 
  // Gold pulse on the current room whenever an interaction can be performed.
  const oldDraw=draw;
@@ -2583,6 +2581,94 @@ renderActions=function(){
 })();
 </script>
 <!-- Main actualizado desde Fix9: catálogo fijo de 20 salas, 13 salas por partida, dos objetivos y nueve arquetipos de enemigos. -->
+
+<script>
+/* Fateweaver rules correction — enemy generation by foresight and Previsión Lejana. */
+(function(){
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const api = window.__fw27UI || {};
+  const openModal = html => api.openModal ? api.openModal(html) : null;
+  const closeModal = () => api.closeModal ? api.closeModal() : null;
+
+  // A foresight reveal creates an enemy from the shared enemy pile, but never
+  // applies discovery damage or starts combat while the player remains elsewhere.
+  const previousConfirmReveal = confirmReveal;
+  confirmReveal = function(){
+    const wasForesight = !!foresightMode;
+    const target = selected;
+    previousConfirmReveal();
+    if(!wasForesight || target === null || !revealed.has(target)) return;
+    if(cells[target]?.roomKind === 'enemy'){
+      const enemy = window.__fwEnsureEnemyV21?.(target);
+      if(enemy){
+        enemy.active = false;
+        combatLock = false;
+      }
+      logAction(`Previsión: enemigo generado desde la pila en la habitación ${target}. No recibes daño ni comienza el combate mientras no entres.`);
+      draw();
+      renderActions();
+    }
+  };
+
+  // Previsión Lejana: two blue dice of any value; reveal any hidden room,
+  // without moving, taking discovery damage, or triggering a trap immediately.
+  function openFarForesight(){
+    const availableBlue = actionDice().filter(d => d.color === 'blue');
+    if(availableBlue.length < 2){
+      openModal(`<h2>Previsión Lejana</h2><p>Necesitas agotar dos dados azules de cualquier valor. Solo tienes ${availableBlue.length} disponible(s).</p><button class="primary" id="fwFarClose">Aceptar</button>`);
+      $('fwFarClose')?.addEventListener('click', closeModal);
+      return;
+    }
+    openModal(`<h2>Previsión Lejana</h2><p>Selecciona dos dados azules de cualquier valor. Después podrás revelar cualquier habitación oculta, sin moverte.</p><div class="fw-die-picker" id="fwFarDice">${availableBlue.map(d=>`<button type="button" class="mini-die blue" data-far-die="${d.id}" aria-pressed="false" title="Dado ${d.id}, valor ${d.value}">${d.value}</button>`).join('')}</div><p id="fwFarStatus">Dados seleccionados: 0 / 2</p><button class="primary" id="fwFarNext" disabled>Elegir habitación</button><button id="fwFarCancel">Cancelar</button>`);
+    const chosen = new Set();
+    const box = $('fwFarDice');
+    box?.querySelectorAll('[data-far-die]').forEach(button => button.addEventListener('click',()=>{
+      const id = Number(button.dataset.farDie);
+      if(chosen.has(id)){chosen.delete(id);button.classList.remove('selected');button.setAttribute('aria-pressed','false');}
+      else if(chosen.size < 2){chosen.add(id);button.classList.add('selected');button.setAttribute('aria-pressed','true');}
+      $('fwFarStatus').textContent = `Dados seleccionados: ${chosen.size} / 2`;
+      $('fwFarNext').disabled = chosen.size !== 2;
+    }));
+    $('fwFarCancel')?.addEventListener('click',closeModal);
+    $('fwFarNext')?.addEventListener('click',()=>{
+      const stillAvailable=[...chosen].every(id=>actionDice().some(d=>d.id===id&&d.color==='blue'));
+      if(chosen.size!==2||!stillAvailable)return;
+      const hidden=Object.keys(cells).map(Number).filter(pos=>!revealed.has(pos));
+      if(!hidden.length){$('fwFarStatus').textContent='No quedan habitaciones ocultas.';return;}
+      const html=`<h2>Previsión Lejana · Elige una habitación</h2><p>Puedes revelar cualquier habitación oculta. El meeple permanece donde está.</p><div class="actions" id="fwFarRooms">${hidden.map(pos=>`<button type="button" data-far-room="${pos}">Habitación ${pos}</button>`).join('')}</div><button id="fwFarBack">Volver</button>`;
+      openModal(html);
+      $('fwFarBack')?.addEventListener('click',openFarForesight);
+      $('fwFarRooms')?.querySelectorAll('[data-far-room]').forEach(button=>button.addEventListener('click',()=>{
+        const pos=Number(button.dataset.farRoom);
+        const diceNow=[...chosen].map(id=>actionDice().find(d=>d.id===id));
+        if(revealed.has(pos)||diceNow.length!==2||diceNow.some(d=>!d||d.color!=='blue'))return;
+        saveUndoState();
+        if(!diceNow.every(d=>consumeDie(d.id)))return;
+        cells[pos].rotation=0;
+        revealed.add(pos);
+        let enemy=null;
+        if(cells[pos]?.roomKind==='enemy'){
+          enemy=window.__fwEnsureEnemyV21?.(pos)||null;
+          if(enemy)enemy.active=false;
+        }
+        // Traps are only queued when the player physically enters the room.
+        logAction(`Previsión Lejana: habitación ${pos} revelada sin movimiento. Dos dados azules agotados.${enemy?' Se genera un enemigo de la pila; no hay daño ni combate inmediato.':''}${cells[pos]?.roomKind==='trap'?' La trampa permanece sin resolver hasta entrar.':''}`);
+        closeModal();
+        draw();renderActions();
+      }));
+    });
+  }
+
+  const previousOpenInteraction = window.__fwOpenRoomInteraction;
+  window.__fwOpenRoomInteraction = function(type=null){
+    const actual = type || roomInteraction();
+    if(actual === 'Previsión Lejana') return openFarForesight();
+    return previousOpenInteraction?.(type);
+  };
+})();
+
+</script>
 </body>
 </html>
 <!-- Fateweaver 0.2: explicit marker-to-interaction routing; objective interaction panel fallback. -->
