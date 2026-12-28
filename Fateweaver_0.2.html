@@ -1060,7 +1060,10 @@ window.__fw27UI=window.__fw27UI||{};window.__fw27UI.closeModal=closeModal;
     c.trapAvoided=ok;
     if(!ok)playerHP=Math.max(0,playerHP-3);
     addLog(`Trampa: dado ${d.id} (${d.color}, valor ${d.value}${d.color==='green'?' +1':''}); ${ok?'evitada':'fallida, -3 HP'}. HP ${playerHP}/10.`);
-    renderActions();openTrap();draw();
+    // El intento termina aquí: la habitación vuelve a permitir sus acciones normales.
+    // La desactivación queda como interacción voluntaria y no abre otro diálogo automáticamente.
+    closeModal();pendingTrap=null;combatLock=!!liveEnemyAt(currentPos);
+    renderActions();draw();
    });
    return;
   }
@@ -2389,6 +2392,33 @@ renderActions=function(){
     // Insertar antes de buscar los controles internos: getElementById no encuentra
     // descendientes de un panel que todavía está desconectado del documento.
     if(wrap)wrap.insertAdjacentElement('afterend',panel);else document.body.appendChild(panel);
+    if(type==='Desactivar trampa'){
+      const cell=cells[currentPos],trapName=cell?.trap==='Dardos'?'Dardos Venenosos':(cell?.trap||'Trampa');
+      panel.insertAdjacentHTML('beforeend',`<p>Has resuelto el encuentro con la trampa <strong>${trapName}</strong>.</p><p><strong>Requisito:</strong> 1 dado verde de valor 4 o superior.</p><p>¿Quieres intentar desactivarla?</p><div class="actions"><button type="button" class="primary" id="fw30DisarmYes">Sí, intentar</button><button type="button" id="fw30DisarmNo">No, continuar</button></div>`);
+      $('fw30DisarmNo').onclick=closePanel;
+      $('fw30DisarmYes').onclick=()=>{
+        const eligible=actionDice().filter(d=>d.color==='green'&&d.value>=4);
+        if(!eligible.length){
+          panel.innerHTML=`<h3>Desactivar trampa · Habitación ${currentPos}</h3><p>Para desactivar ${trapName} necesitas 1 dado verde de valor 4 o superior.</p><p><strong>No cumples el requisito:</strong> no tienes ningún dado disponible que lo cumpla. No se consume ningún dado.</p><button type="button" id="fw30DisarmClose">Cerrar</button>`;
+          $('fw30DisarmClose').onclick=closePanel;
+          return;
+        }
+        panel.innerHTML=`<h3>Desactivar trampa · Habitación ${currentPos}</h3><p>Requisito: 1 dado verde de valor 4 o superior. Selecciona uno de los dados disponibles.</p><div class="fw30-dice" id="fw30DisarmDice"></div><button type="button" class="primary" id="fw30DisarmConfirm" disabled>Confirmar desactivación</button> <button type="button" id="fw30DisarmCancel">Cancelar</button>`;
+        const diceBox=$('fw30DisarmDice'),confirm=$('fw30DisarmConfirm');let chosen=null;
+        addDieButtons(diceBox,eligible,d=>{chosen=d;confirm.disabled=false;confirm.textContent=`Desactivar trampa · gastar D${d.id}`;});
+        $('fw30DisarmCancel').onclick=closePanel;
+        confirm.onclick=()=>{
+          const current=actionDice().find(d=>d.id===chosen?.id);
+          if(!current||current.color!=='green'||current.value<4)return;
+          saveUndoState();if(!consumeDie(current.id))return;
+          cell.trapDone=true;cell.interactionDone=true;pendingTrap=null;combatLock=!!liveEnemyAt(currentPos);
+          logAction(`Trampa ${trapName} desactivada con D${current.id} (verde, valor ${current.value}).`);
+          closePanel();draw();renderActions();if(typeof refreshRail==='function')refreshRail();
+        };
+      };
+      panel.scrollIntoView({behavior:'smooth',block:'nearest'});
+      return;
+    }
     if(type==='Fuente de Curación'){
       panel.insertAdjacentHTML('beforeend',`<p>Salud actual: <strong>${playerHP}/${maxHealth}</strong>. Selecciona un dado para ver cuánta salud recuperarás.</p><div class="fw30-dice" id="fw30HealDice"></div><div id="fw30HealPreview">Selecciona un dado.</div><button class="primary" id="fw30HealConfirm" disabled>Confirmar curación</button> <button id="fw30InteractionCancel">Cancelar</button>`);
       const diceBox=$('fw30HealDice'),preview=$('fw30HealPreview'),confirm=$('fw30HealConfirm');
@@ -2506,6 +2536,19 @@ renderActions=function(){
 </script>
 
 <script>
+<script>
+/* v0.2 trap-disarm interaction routing: explicit opt-in, requirement feedback, no forced prompt. */
+(function(){
+  const previousInteractRoom=interactRoom;
+  interactRoom=function(){
+    if(roomInteraction()==='Desactivar trampa'){
+      if(typeof window.__fwOpenRoomInteraction==='function')window.__fwOpenRoomInteraction('Desactivar trampa');
+      return;
+    }
+    previousInteractRoom();
+  };
+})();
+</script>
 /* Fateweaver audit pass 2 · reglas aclaradas 2026-12-26. */
 </script>
 <script>
