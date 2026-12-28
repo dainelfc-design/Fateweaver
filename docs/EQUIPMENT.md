@@ -159,3 +159,15 @@ Este catálogo es la referencia de diseño vigente. Al documentar o implementar 
 3. Aplicar las bonificaciones de conjunto mientras se cumplan las piezas equipadas requeridas.
 4. Comprobar compatibilidad de manos y ranuras.
 5. No inferir efectos adicionales ni cambiar estadísticas sin una decisión expresa de diseño.
+
+
+## 9. Preparación y ciclo del equipo
+
+- Al comenzar, el personaje equipa automáticamente la **Armadura Ligera**. Esta pieza no forma parte de la selección inicial ni entra en el mazo.
+- El jugador escoge dos piezas de una mano o una pieza de dos manos. El **Escudo Ligero** cuenta como pieza de una mano, pero ocupa exclusivamente la mano secundaria.
+- Las piezas base que no se escogieron al inicio, todas las piezas de los conjuntos Guerrero, Ladrón y Mago y todo el equipo sin conjunto forman un único mazo barajado.
+- Las piezas iniciales escogidas se excluyen del mazo. Cada pieza debe estar en una sola zona: equipada, mazo o descarte.
+- Al obtener la recompensa **Equipo**, si quedan cartas en el mazo se roba una pieza nueva. La pieza que sea sustituida pasa al descarte.
+- El descarte no se baraja para reponer el mazo. Cuando se agota el mazo, la recompensa **Equipo** permite escoger una pieza del descarte, exactamente como la interacción **Buscar**.
+- La interacción **Buscar**, cuando tiene éxito, permite escoger una pieza del descarte y equiparla. La pieza sustituida vuelve al descarte.
+- Si el mazo está agotado y el descarte está vacío, no se puede obtener equipo mediante esa recompensa ni recuperar una pieza con Buscar.
