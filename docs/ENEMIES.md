@@ -39,6 +39,14 @@ El daño inmediato de 1 HP se aplica únicamente cuando el jugador descubre un e
 - Un enemigo puede terminar su movimiento en una habitación que ya esté ocupada por uno o varios enemigos, incluida la habitación del jugador.
 - La configuración y exploración normal de la mazmorra garantizan que exista al menos un camino entre la posición de un enemigo y la del jugador; por tanto, no se contempla un comportamiento alternativo para enemigos sin ruta.
 
+### Enemigos que comparten una habitación
+
+- Cada enemigo conserva su propia ficha de estado: arquetipo, HP, defensa, valores de contraataque, velocidad, alcance y estado de activación.
+- Compartir habitación no fusiona enemigos ni suma sus HP o estadísticas. Cada enemigo se mueve, ataca, recibe daño y puede ser derrotado individualmente.
+- Para el combate, el jugador se enfrenta a un enemigo de la habitación cada vez. Al derrotarlo, se resuelve su recompensa y el siguiente enemigo que siga vivo en esa habitación permanece disponible para combatir.
+- El movimiento puede atravesar habitaciones ocupadas y finalizar en ellas. Todos los enemigos que comparten una habitación siguen participando individualmente en la siguiente activación.
+- Si varios enemigos atacan durante una misma activación, se aplica la regla de resolución simultánea indicada anteriormente.
+
 ## Tipos de ataque, alcance y movimiento
 
 El tipo de ataque de activación determina tanto el valor de contraataque que utiliza el enemigo para causar daño como las condiciones de alcance que debe cumplir para atacar.
