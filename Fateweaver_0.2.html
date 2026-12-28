@@ -1015,6 +1015,15 @@ window.__fw27UI=window.__fw27UI||{};window.__fw27UI.closeModal=closeModal;
   else if(allRules.length){
    preview='Ataque físico combinado: '+physicalAttack+' − defensa '+e.defense+' = daño físico '+physicalDamage+'. Daño mágico puro: '+magicDamage+'. Daño total: '+totalDamage+'. HP restante: '+Math.max(0,e.hp-totalDamage)+'/'+(e.maxHP||e.hp)+'.';
    if(physical.length&&!physicalValid)preview+=' El ataque físico no supera la defensa: causará 0 daño físico, pero puedes confirmar y se resolverá el contraataque del enemigo.';
+   const projectedHP=Math.max(0,e.hp-totalDamage),willDefeat=projectedHP===0;
+   const projectedMaxDie=Math.max(...activeCombat.attack.map(id=>dice.find(d=>d.id===id)?.value||0));
+   const projectedMagicOnly=physical.length===0;
+   const projectedCounter=(projectedMagicOnly?(e.counterMagic||0):(e.counterMelee||0))+projectedMaxDie;
+   const projectedDefense=assignedValue(activeCombat.defense)+(activeCombat.shieldDie?(dice.find(d=>d.id===activeCombat.shieldDie)?.value||0):0);
+   const projectedHit=Math.max(0,projectedCounter-projectedDefense);
+   const outcomeClass=willDefeat?'defeated':'survives';
+   const outcomeTitle=willDefeat?'ENEMIGO DERROTADO':'EL ENEMIGO SOBREVIVE';
+   preview='<div class="fw-combat-outcome '+outcomeClass+'"><strong>'+outcomeTitle+'</strong><div class="fw-combat-outcome-stats"><span>Daño que harás <b>'+totalDamage+'</b></span><span>HP enemigo <b>'+projectedHP+'/'+(e.maxHP||e.hp)+'</b></span></div>'+(willDefeat?'<p>No habrá contraataque.</p>':'<p>Si confirmas, contraatacará: <b>'+projectedCounter+'</b> · tu defensa: <b>'+projectedDefense+'</b> · daño previsto: <b>'+projectedHit+'</b>.</p>')+'</div>';
   }
   const valid=allRules.length>0&&!invalid;
   const defChoices=actionDice().filter(d=>!used.includes(d.id)&&d.value<=5);
@@ -1023,7 +1032,7 @@ window.__fw27UI=window.__fw27UI||{};window.__fw27UI.closeModal=closeModal;
   const shieldOptions=shieldChoices.map(d=>'<option value="'+d.id+'">D'+d.id+' · '+d.color+' · '+d.value+'</option>').join('');
   const defSection='<details class="combat-extra"><summary>Defensa opcional</summary><p class="small">Armadura ligera · un dado de valor máximo 5.</p><div class="combat-pick"><select id="ctxDefDie"><option value="">Dado defensivo</option>'+defOptions+'</select><button id="ctxAddDef" '+(defChoices.length&&!activeCombat.defense.length?'':'disabled')+'>Añadir defensa</button></div>'+(activeCombat.defense.length?'<button id="ctxRemoveDef" class="danger">Retirar defensa ('+activeCombat.defense.map(id=>'D'+id).join(', ')+')</button>':'')+'</details>';
   const shieldSection=['daggerShield','wandShield'].includes(selectedGear)?'<details class="combat-extra"><summary>Escudo opcional</summary><p class="small">Un dado de valor máximo 3.</p><div class="combat-pick"><select id="ctxShieldDie"><option value="">Dado de escudo</option>'+shieldOptions+'</select><button id="ctxAddShield" '+(shieldChoices.length&&!activeCombat.shieldDie?'':'disabled')+'>Añadir escudo</button></div>'+(activeCombat.shieldDie?'<button id="ctxRemoveShield" class="danger">Retirar escudo</button>':'')+'</details>':'';
-  openModal('<h2>Combate · Habitación '+pos+'</h2>'+enemyHtml(pos,e)+playerHtml()+'<div class="combat-summary"><p><b>Equipo:</b> '+weaponLabel()+'</p><p class="small">Puedes usar varias armas en la misma ronda. Asigna dados por separado a cada arma; no puedes repetir dados.</p>'+groups+'<div class="combat-summary"><b>Resolución conjunta</b><p class="small" id="ctxAttackPreview">'+preview+'</p></div>'+defSection+shieldSection+'<p id="ctxCombatFeedback" class="small"></p><button class="primary" id="ctxResolve" '+(valid?'':'disabled')+'>Confirmar ataques · gastar '+used.length+' dado(s)</button></div>');
+  openModal('<h2>Combate · Habitación '+pos+'</h2>'+enemyHtml(pos,e)+playerHtml()+'<div class="combat-summary"><p><b>Equipo:</b> '+weaponLabel()+'</p><p class="small">Puedes usar varias armas en la misma ronda. Asigna dados por separado a cada arma; no puedes repetir dados.</p>'+groups+'<div class="combat-summary"><b>Resultado de esta acción</b><div id="ctxAttackPreview">'+preview+'</div></div>'+defSection+shieldSection+'<p id="ctxCombatFeedback" class="small"></p><button class="primary" id="ctxResolve" '+(valid?'':'disabled')+'>Confirmar ataques · gastar '+used.length+' dado(s)</button></div>');
   document.querySelectorAll('[data-add-attack]').forEach(b=>b.onclick=()=>{
    const mode=b.dataset.addAttack,sel=$('ctxAtkDie-'+mode),id=Number(sel?.value);
    const currentUsed=[...modes.flatMap(m=>activeCombat.attacks[m]),...activeCombat.defense,...(activeCombat.shieldDie?[activeCombat.shieldDie]:[])];
@@ -2832,6 +2841,89 @@ renderActions=function(){
  };
 })();
 </script>
+
+<style>
+.fw-combat-outcome{margin:12px 0;padding:16px;border:2px solid;border-radius:14px;font-size:17px;line-height:1.4;background:#17212b}
+.fw-combat-outcome strong{display:block;font-size:22px;letter-spacing:.04em;margin-bottom:10px}
+.fw-combat-outcome.defeated{border-color:#36b879;background:#10291f}
+.fw-combat-outcome.survives{border-color:#e0a33b;background:#302414}
+.fw-combat-outcome-stats{display:flex;gap:18px;flex-wrap:wrap;font-size:16px}
+.fw-combat-outcome-stats span{display:flex;gap:6px;align-items:baseline}
+.fw-combat-outcome p{margin:10px 0 0;font-size:15px}
+.fw-defeat-title{font-size:clamp(25px,6vw,34px);font-weight:900;line-height:1.15;color:#ff7777;text-align:center}
+.fw-defeat-copy{font-size:18px;text-align:center;line-height:1.5;margin:16px 0}
+</style>
+<script>
+/* Fateweaver v24: daño visible, derrota terminal y previsión de resultado de combate. */
+(function(){
+ 'use strict';
+ let defeatShown=false, damageModalPending=false;
+ const modal=document.getElementById('ctxModal'), content=document.getElementById('ctxContent');
+ function showDefeat(){
+  if(defeatShown)return;
+  defeatShown=true;damageModalPending=false;
+  activeCombat=null;combatLock=true;pendingFightChoice=false;
+  if(modal&&content){
+   content.innerHTML='<div class="fw-defeat-title">HAS SIDO DERROTADO</div><div class="fw-defeat-copy">Tu salud ha llegado a 0.<br><b>Has sido consumido por el destino.</b></div><button class="primary" id="fwRestartAfterDefeat" style="width:100%;font-size:18px;padding:14px">Reiniciar aventura</button>';
+   modal.classList.add('open');
+   document.getElementById('fwRestartAfterDefeat').onclick=()=>{
+    defeatShown=false;modal.classList.remove('open');
+    playerHP=maxHealth;resetActionState();newGame();
+    if(typeof updateCharacterPanel==='function')updateCharacterPanel();
+    if(typeof renderActions==='function')renderActions();
+    if(typeof draw==='function')draw();
+   };
+  }
+ }
+ function showDamage(nextHP,detail){
+  if(damageModalPending)return;
+  damageModalPending=true;
+  window.setTimeout(()=>{
+   if(!modal||!content){playerHP=nextHP;damageModalPending=false;if(playerHP<=0)showDefeat();return}
+   content.innerHTML='<h2 style="font-size:25px">¡Has recibido daño!</h2><p style="font-size:18px;line-height:1.5">'+detail+'</p><p style="font-size:21px">Salud restante: <b>'+nextHP+'/'+maxHealth+'</b></p><button class="primary" id="fwDamageAccept" style="width:100%;font-size:18px;padding:13px">Aceptar</button>';
+   modal.classList.add('open');
+   document.getElementById('fwDamageAccept').onclick=()=>{
+    playerHP=nextHP;damageModalPending=false;modal.classList.remove('open');
+    if(typeof updateCharacterPanel==='function')updateCharacterPanel();
+    if(typeof renderActions==='function')renderActions();
+    if(playerHP<=0)showDefeat();
+   };
+  },0);
+ }
+ const priorResolveConfigured=resolveConfiguredCombat;
+ resolveConfiguredCombat=function(pos,attacks,defIds,shieldId){
+  const before=playerHP;
+  const result=priorResolveConfigured(pos,attacks,defIds,shieldId);
+  const after=playerHP;
+  if(result?.ok&&after<before){
+   playerHP=before;
+   const lost=before-after;
+   showDamage(after,'El enemigo ha contraatacado. Has recibido <b>'+lost+' punto(s) de daño</b>.');
+  }else if(result?.ok&&after<=0){showDefeat()}
+  return result;
+ };
+ const priorMove=moveMeeple;
+ moveMeeple=function(pos){
+  const before=playerHP;const result=priorMove(pos);
+  if(playerHP<=0&&before>0)showDefeat();
+  return result;
+ };
+ const priorTrap=resolveTrap;
+ if(typeof priorTrap==='function')resolveTrap=function(){
+  const before=playerHP;const result=priorTrap();
+  if(playerHP<=0&&before>0)showDefeat();
+  return result;
+ };
+ const priorDisarm=disarmTrap;
+ if(typeof priorDisarm==='function')disarmTrap=function(){
+  const before=playerHP;const result=priorDisarm();
+  if(playerHP<=0&&before>0)showDefeat();
+  return result;
+ };
+ window.__fw24ShowDefeat=showDefeat;
+})();
+</script>
+
 </body>
 </html>
 <!-- Fateweaver 0.2: explicit marker-to-interaction routing; objective interaction panel fallback. -->
