@@ -1560,6 +1560,7 @@ renderActions=function(){
   {id:19,name:'Forja del Destino',doors:['N','E','W'],kind:'interaction',interaction:'Forzar destino'},
   {id:20,name:'Santuario del Retorno',doors:['N','E','S','W'],kind:'interaction',interaction:'Revertir el destino'}
  ];
+ window.__fwRoomCatalogV21=catalogV21.map(r=>({...r,doors:[...r.doors]}));
  const enemyNamesV21=['Esqueleto Guerrero','Esqueleto Arquero','Esqueleto Hechicero','Esqueleto Guardián','Necrófago','Espectro','Esqueleto Lancero','Banshee','Brujo Corrupto'];
  let enemyPileV21=[];
  window.__fwDrawEnemyV21=()=>enemyPileV21.length?enemyPileV21.pop():shuffle(enemyNamesV21)[0];
@@ -1744,6 +1745,8 @@ renderActions=function(){
   if(gameEnded)return;
   gameTurn++;resolveTurnStartEvents(gameTurn);refreshObjectiveUI();
  }
+ window.__fwGetGameTurnV21=()=>gameTurn;
+ window.__fwRevertGameTurnV21=function(ids){if(gameTurn<=1)return {ok:false,message:'El marcador ya está en el turno 1.'};if(!Array.isArray(ids)||ids.length!==2||new Set(ids).size!==2)return {ok:false,message:'Selecciona exactamente dos dados.'};const ds=ids.map(id=>actionDice().find(d=>d.id===Number(id)));if(ds.some(d=>!d||d.value<4))return {ok:false,message:'Cada dado debe tener valor 4 o más.'};saveUndoState();ds.forEach(d=>consumeDie(d.id));const from=gameTurn;gameTurn--;resolveTurnStartEvents(gameTurn);refreshObjectiveUI();return {ok:true,from,to:gameTurn};};
  function finishTurnV21(force=false){
   if(gameEnded||(!force&&!window.fateweaverCanEndTurn())){window.__fwSkipEndTurnConfirm=false;return;}
   saveUndoState();
@@ -1868,6 +1871,7 @@ renderActions=function(){
 
  // Shared progression state. Abilities remain visual placeholders until their effects are implemented.
  let playerXP=0;
+ window.__fwGetXP=()=>playerXP;
  let playerSkills=[];
  let rewardModalOpen=false;
  let exhaustedPromptShown=false;
@@ -2041,6 +2045,7 @@ renderActions=function(){
    rewardModalOpen=false;closeSystemModal();refreshProgressionUI();renderActions();draw();
   };
  }
+ window.__fwShowEnemyReward=(pos,enemy)=>showEnemyReward(pos,enemy);
  const oldResolveConfiguredCombat=resolveConfiguredCombat;
  resolveConfiguredCombat=function(pos,mode,atkIds,defIds,shieldId){
   const before=liveEnemyAt(pos),wasAlive=!!before&&!before.defeated;
@@ -2669,6 +2674,138 @@ renderActions=function(){
   };
 })();
 
+</script>
+<script>
+/* Fateweaver v22: auditoría de catálogo, interacciones explicadas y trampas persistentes. */
+(function(){
+ 'use strict';
+ const $=id=>document.getElementById(id),ui=window.__fw27UI,oldOpen=window.__fwOpenRoomInteraction;
+ const open=html=>ui?.openModal?.(html),close=()=>ui?.closeModal?.();
+ const cname=c=>c==='red'?'rojo':c==='green'?'verde':'azul';
+ const diceHTML=(arr,key)=>arr.map(d=>'<button class="mini-die '+d.color+'" data-'+key+'="'+d.id+'">'+d.value+' · D'+d.id+'</button>').join('');
+ const trap={
+  Dardos:{name:'Dardos Venenosos',rule:'Dado verde de cualquier valor, o cualquier otro color con valor 4+.',ok:d=>d.color==='green'||d.value>=4,damage:3},
+  'Bola de fuego':{name:'Bola de fuego',rule:'Dado azul de cualquier valor, o cualquier otro color con valor 4+.',ok:d=>d.color==='blue'||d.value>=4,damage:3},
+  'Roca rodante':{name:'Roca rodante',rule:'Dado rojo de cualquier valor, o cualquier otro color con valor 4+.',ok:d=>d.color==='red'||d.value>=4,damage:3},
+  'Foso de púas':{name:'Foso de púas',rule:'Cualquier dado con valor 4+.',ok:d=>d.value>=4,damage:2},
+  Derrumbe:{name:'Derrumbe',rule:'Cualquier dado con valor 4+.',ok:d=>d.value>=4,damage:0,end:true},
+  'Inestabilidad del destino':{name:'Inestabilidad del destino',rule:'Cualquier dado con valor 4+.',ok:d=>d.value>=4,damage:3,choice:true}
+ };
+ const disarm={
+  Dardos:['green',4,'dado verde 4+'],'Bola de fuego':['blue',4,'dado azul 4+'],
+  'Roca rodante':['red',4,'dado rojo 4+'],'Foso de púas':[null,5,'cualquier dado 5+'],
+  Derrumbe:[null,4,'cualquier dado 4+'],'Inestabilidad del destino':[null,5,'cualquier dado 5+']
+ };
+ function trapDone(c,success,msg,end){
+  c.trapAttempted=true;c.trapAvoided=success;pendingTrap=null;combatLock=!!liveEnemyAt(currentPos);
+  logAction('Trampa '+trap[c.trap].name+': '+msg);draw();renderActions();
+  open('<h2>'+(success?'¡Trampa superada!':'¡Trampa fallida!')+'</h2><p>'+msg+'</p><p>La trampa no queda desactivada. Puedes intentar desactivarla mediante su interacción secundaria; si no lo haces, se activará otra vez al volver a entrar.</p><button class="primary" id="fwTrapContinue22">Continuar</button>');
+  $('fwTrapContinue22')?.addEventListener('click',()=>{close();draw();renderActions();if(end)window.__fwForceEndTurnV21?.();});
+ }
+ function openTrap22(){
+  const pos=pendingTrap,c=pos===null?null:cells[pos],r=trap[c?.trap];
+  if(!c||pos!==currentPos||c.trapDone)return;
+  if(!r){open('<h2>Trampa pendiente</h2><p>No se encontró su regla. No se consume ningún dado.</p><button id="fwTrapClose22">Cerrar</button>');$('fwTrapClose22')?.addEventListener('click',close);return;}
+  const ds=actionDice();
+  if(!ds.length){open('<h2>'+r.name+'</h2><p>No tienes dados disponibles. La trampa permanece pendiente y no consume nada. Avanza al siguiente turno; tendrás que resolverla antes de volver a moverte.</p><button class="primary" id="fwTrapClose22">Cerrar</button>');$('fwTrapClose22')?.addEventListener('click',close);return;}
+  open('<h2>Trampa · '+r.name+'</h2><p><b>Prueba:</b> '+r.rule+'</p><p><b>Fallo:</b> '+(r.choice?'elige 3 de daño o agotar 2 dados.':r.end?'termina inmediatamente el turno.':r.damage+' de daño.')+'</p><p>Elige un dado. Superar la prueba no desactiva la trampa.</p><div id="fwTrapDice22">'+diceHTML(ds,'trapdie22')+'</div><button class="primary" id="fwTrapResolve22" disabled>Resolver trampa</button>');
+  let chosen=null;
+  document.querySelectorAll('[data-trapdie22]').forEach(b=>b.onclick=()=>{chosen=Number(b.dataset.trapdie22);document.querySelectorAll('[data-trapdie22]').forEach(x=>x.classList.toggle('selected',x===b));$('fwTrapResolve22').disabled=false;});
+  $('fwTrapResolve22').onclick=()=>{
+   const d=actionDice().find(x=>x.id===chosen);if(!d)return;saveUndoState();if(!consumeDie(d.id))return;
+   if(r.ok(d)){trapDone(c,true,'D'+d.id+' ('+cname(d.color)+' '+d.value+'): superas la prueba; no recibes daño.',false);return;}
+   if(r.choice){
+    open('<h2>Inestabilidad del destino · Fallo</h2><p>Elige la consecuencia.</p><button class="primary" id="fwInstDamage22">Recibir 3 de daño</button><button id="fwInstDice22" '+(actionDice().length>=2?'':'disabled')+'>Agotar 2 dados</button>');
+    $('fwInstDamage22').onclick=()=>{playerHP=Math.max(0,playerHP-3);trapDone(c,false,'D'+d.id+' falla; recibes 3 de daño. HP '+playerHP+'/'+maxHealth+'.',false);};
+    $('fwInstDice22').onclick=()=>{
+     const remaining=actionDice();open('<h2>Agotar dos dados</h2><p>Selecciona dos dados cualesquiera.</p><div id="fwInstPick22">'+diceHTML(remaining,'instpick22')+'</div><p id="fwInstCount22">0 / 2</p><button class="primary" id="fwInstConfirm22" disabled>Confirmar</button>');
+     const ids=new Set();document.querySelectorAll('[data-instpick22]').forEach(b=>b.onclick=()=>{const id=Number(b.dataset.instpick22);if(ids.has(id)){ids.delete(id);b.classList.remove('selected');}else if(ids.size<2){ids.add(id);b.classList.add('selected');}$('fwInstCount22').textContent=ids.size+' / 2';$('fwInstConfirm22').disabled=ids.size!==2;});
+     $('fwInstConfirm22').onclick=()=>{if(ids.size!==2||![...ids].every(id=>actionDice().some(x=>x.id===id)))return;ids.forEach(id=>consumeDie(id));trapDone(c,false,'D'+d.id+' falla; agotas dos dados.',false);};
+    };
+    return;
+   }
+   if(r.end){trapDone(c,false,'D'+d.id+' falla. El turno termina inmediatamente.',true);return;}
+   playerHP=Math.max(0,playerHP-r.damage);trapDone(c,false,'D'+d.id+' falla; recibes '+r.damage+' de daño. HP '+playerHP+'/'+maxHealth+'.',false);
+  };
+ }
+ window.fateweaverOpenTrapV23=openTrap22;ui.openTrap=openTrap22;
+ function openDisarm(){
+  const c=cells[currentPos],r=disarm[c?.trap];if(!c||c.trapDone||!r)return;
+  const eligible=actionDice().filter(d=>(!r[0]||d.color===r[0])&&d.value>=r[1]);
+  open('<h2>Desactivar '+trap[c.trap].name+'</h2><p>Es una acción voluntaria, independiente de la prueba de activación.</p><p><b>Requisito:</b> '+r[2]+'.</p><p>Al conseguirlo, la trampa queda desactivada permanentemente. La regla concede objeto o experiencia, pero esa recompensa aún no está conectada al inventario/progresión.</p><div id="fwDisarmDice22">'+diceHTML(eligible,'disarmdie22')+'</div><p id="fwDisarmStatus22">'+(eligible.length?'Selecciona un dado válido.':'No tienes dados válidos; no se consume nada.')+'</p><button class="primary" id="fwDisarmConfirm22" disabled>Confirmar</button><button id="fwDisarmCancel22">Cancelar</button>');
+  let id=null;document.querySelectorAll('[data-disarmdie22]').forEach(b=>b.onclick=()=>{id=Number(b.dataset.disarmdie22);document.querySelectorAll('[data-disarmdie22]').forEach(x=>x.classList.toggle('selected',x===b));$('fwDisarmStatus22').textContent='D'+id+' seleccionado; se agotará al confirmar.';$('fwDisarmConfirm22').disabled=false;});
+  $('fwDisarmCancel22').onclick=close;$('fwDisarmConfirm22').onclick=()=>{const d=actionDice().find(x=>x.id===id);if(!d||(r[0]&&d.color!==r[0])||d.value<r[1])return;saveUndoState();if(!consumeDie(d.id))return;c.trapDone=true;c.interactionDone=true;pendingTrap=null;combatLock=!!liveEnemyAt(currentPos);logAction('Trampa '+trap[c.trap].name+' desactivada permanentemente.');close();draw();renderActions();open('<h2>Trampa desactivada</h2><p>La trampa ya no volverá a activarse. La recompensa prevista es un objeto o experiencia, pero su adjudicación todavía no está implementada.</p><button class="primary" id="fwDisarmEnd22">Continuar</button>');$('fwDisarmEnd22').onclick=close;};
+ }
+ const desc={
+  Buscar:'Agota 1 dado de cualquier color y valor para tomar 1 equipo de la pila de descarte y equiparlo. Si el espacio está ocupado, debes descartar el equipo actual de ese espacio. La pila de equipo/inventario aún no está implementada: no se consumirá ningún dado.',
+  Teletransportación:'Agota 1 dado de cualquier color con valor 3 o menos. Elige una habitación revelada distinta de esta. No cuesta movimiento. Si hay trampa activa, resuélvela; si hay enemigos, entras en combate.',
+  'Fuente de Curación':'Agota 1 dado cualquiera: recuperas 2 HP. Si es rojo y vale 4+, recuperas 3 HP. No superas el máximo y puedes repetir mientras tengas dados.',
+  'Previsión Lejana':'Agota 2 dados azules de cualquier valor para revelar cualquier habitación oculta sin moverte. Los enemigos aparecen sin daño ni combate hasta que entres; las trampas esperan hasta que entres.',
+  'Destino Mortal':'Agota 2 dados cualesquiera de valor 4+ para eliminar 1 enemigo normal activo en cualquier habitación. No afecta élites ni al Juez; recibes la recompensa normal. Se puede repetir si pagas el coste.',
+  'Convertidor de destino':'Paga 2 HP para relanzar 1 dado agotado y devolverlo activo con el nuevo valor. No gastas un dado disponible. No puedes usarlo si tienes 2 HP o menos.',
+  'Forzar destino':'Paga 4 XP para revelar 2 equipos de la pila no descubierta, elegir uno y descartar el otro. Equiparlo es opcional; también puedes descartar ambos. La pila de equipo aún no está implementada.',
+  'Revertir el destino':'Agota 2 dados cualesquiera de valor 4+ para retroceder el track de 20 turnos un espacio. No vuelves a tirar y conservas tus demás estados; el evento del espacio anterior se repite si corresponde.'
+ };
+ function openRoom(type){
+  if(type==='Desactivar trampa'){openDisarm();return;}
+  if(type==='Buscar'||type==='Forzar destino'){open('<h2>'+type+' · Sala '+currentPos+'</h2><p>'+desc[type]+'</p><p><b>No disponible:</b> falta implementar el sistema de equipo.</p><button class="primary" id="fwRoomClose22">Cerrar</button>');$('fwRoomClose22').onclick=close;return;}
+  if(type==='Previsión Lejana'){open('<h2>'+type+' · Sala '+currentPos+'</h2><p>'+desc[type]+'</p><button class="primary" id="fwFarGo22">Seleccionar dos dados azules</button><button id="fwFarCancel22">Cancelar</button>');$('fwFarCancel22').onclick=close;$('fwFarGo22').onclick=()=>{close();oldOpen?.(type);};return;}
+  if(type==='Teletransportación'){
+   const ds=actionDice().filter(d=>d.value<=3);open('<h2>'+type+' · Sala '+currentPos+'</h2><p>'+desc[type]+'</p><div id="fwPortalDice22">'+diceHTML(ds,'portaldie22')+'</div><p id="fwPortalStatus22">'+(ds.length?'Selecciona un dado válido.':'No hay dados válidos.')+'</p><button class="primary" id="fwPortalGo22" disabled>Activar portal</button><button id="fwPortalCancel22">Cancelar</button>');
+   let id=null;document.querySelectorAll('[data-portaldie22]').forEach(b=>b.onclick=()=>{id=Number(b.dataset.portaldie22);document.querySelectorAll('[data-portaldie22]').forEach(x=>x.classList.toggle('selected',x===b));$('fwPortalStatus22').textContent='D'+id+' seleccionado.';$('fwPortalGo22').disabled=false;});
+   $('fwPortalCancel22').onclick=close;$('fwPortalGo22').onclick=()=>{const d=actionDice().find(x=>x.id===id);if(!d||d.value>3)return;close();const c=cells[currentPos],old=c.interaction;c.interaction='Portal de Teletransporte';let sel=$('interactDie'),created=false;if(!sel){sel=document.createElement('select');sel.id='interactDie';sel.style.display='none';document.body.appendChild(sel);created=true;}sel.innerHTML='<option value="'+id+'" selected>D'+id+'</option>';sel.value=String(id);interactRoom();c.interaction=old;if(created)sel.remove();};return;
+  }
+  if(type==='Fuente de Curación'){
+   const ds=actionDice();open('<h2>'+type+' · Sala '+currentPos+'</h2><p>'+desc[type]+'</p><p>HP actual: '+playerHP+'/'+maxHealth+'.</p><div id="fwHealDice22">'+diceHTML(ds,'healdie22')+'</div><p id="fwHealPreview22">Selecciona un dado.</p><button class="primary" id="fwHealGo22" disabled>Confirmar curación</button><button id="fwHealCancel22">Cancelar</button>');
+   let id=null,after=playerHP;document.querySelectorAll('[data-healdie22]').forEach(b=>b.onclick=()=>{const d=actionDice().find(x=>x.id===Number(b.dataset.healdie22));if(!d)return;id=d.id;const gain=d.color==='red'&&d.value>=4?3:2;after=Math.min(maxHealth,playerHP+gain);document.querySelectorAll('[data-healdie22]').forEach(x=>x.classList.toggle('selected',x===b));$('fwHealPreview22').textContent='D'+id+': recuperarás '+(after-playerHP)+' HP ('+playerHP+' → '+after+').';$('fwHealGo22').disabled=after===playerHP;});
+   $('fwHealCancel22').onclick=close;$('fwHealGo22').onclick=()=>{const d=actionDice().find(x=>x.id===id);if(!d||after<=playerHP)return;saveUndoState();consumeDie(id);const before=playerHP;playerHP=after;logAction('Fuente: D'+id+' agotado; +'+(playerHP-before)+' HP.');close();updateCharacterPanel?.();draw();renderActions();};return;
+  }
+  if(type==='Convertidor de destino'){
+   const spent=[...spentDice].map(id=>dice.find(d=>d.id===id)).filter(Boolean),can=playerHP>2&&spent.length>0;
+   open('<h2>'+type+' · Sala '+currentPos+'</h2><p>'+desc[type]+'</p><p>HP '+playerHP+'/'+maxHealth+'. Dados agotados: '+spent.length+'.</p><div id="fwConvertDice22">'+spent.map(d=>'<button class="mini-die '+d.color+'" data-convertdie22="'+d.id+'">'+d.value+' · D'+d.id+'</button>').join('')+'</div><p id="fwConvertStatus22">'+(playerHP<=2?'No puedes pagar el coste.':!spent.length?'No hay dados agotados para relanzar.':'Selecciona un dado agotado.')+'</p><button class="primary" id="fwConvertGo22" disabled>Convertir · pagar 2 HP</button><button id="fwConvertCancel22">Cancelar</button>');
+   let id=null;document.querySelectorAll('[data-convertdie22]').forEach(b=>b.onclick=()=>{id=Number(b.dataset.convertdie22);document.querySelectorAll('[data-convertdie22]').forEach(x=>x.classList.toggle('selected',x===b));$('fwConvertStatus22').textContent='Pagarás 2 HP; D'+id+' se relanzará y volverá a estar activo.';$('fwConvertGo22').disabled=!can;});
+   $('fwConvertCancel22').onclick=close;$('fwConvertGo22').onclick=()=>{const d=dice.find(x=>x.id===id);if(!can||playerHP<=2||!spentDice.has(id)||!d)return;saveUndoState();playerHP-=2;const before=d.value;d.value=rollDie();spentDice.delete(id);logAction('Convertidor: pagas 2 HP; D'+id+' cambia de '+before+' a '+d.value+' y vuelve a estar activo.');close();updateCharacterPanel?.();renderDice();renderActions();};return;
+  }
+  if(type==='Destino Mortal'){
+   const ds=actionDice().filter(d=>d.value>=4),targets=Object.keys(enemyState).map(Number).filter(p=>{const e=liveEnemyAt(p);return e&&e.active&&!e.elite&&!e.isElite&&!e.boss&&e.kind!=='Juez';});
+   open('<h2>'+type+' · Sala '+currentPos+'</h2><p>'+desc[type]+'</p><div id="fwDeathDice22">'+diceHTML(ds,'deathdie22')+'</div><p id="fwDeathCount22">0 / 2 dados</p><div id="fwDeathTargets22">'+targets.map(p=>'<button data-deathtarget22="'+p+'">Sala '+p+' · '+(liveEnemyAt(p)?.kind||'Enemigo')+'</button>').join('')+'</div><p id="fwDeathStatus22">'+(targets.length?'Selecciona dos dados y un enemigo.':'No hay enemigos normales activos.')+'</p><button class="primary" id="fwDeathGo22" disabled>Eliminar enemigo</button><button id="fwDeathCancel22">Cancelar</button>');
+   const ids=new Set();let target=null;document.querySelectorAll('[data-deathdie22]').forEach(b=>b.onclick=()=>{const id=Number(b.dataset.deathdie22);if(ids.has(id)){ids.delete(id);b.classList.remove('selected');}else if(ids.size<2){ids.add(id);b.classList.add('selected');}$('fwDeathCount22').textContent=ids.size+' / 2 dados';$('fwDeathGo22').disabled=ids.size!==2||target===null;});
+   document.querySelectorAll('[data-deathtarget22]').forEach(b=>b.onclick=()=>{target=Number(b.dataset.deathtarget22);document.querySelectorAll('[data-deathtarget22]').forEach(x=>x.classList.toggle('selected',x===b));$('fwDeathGo22').disabled=ids.size!==2;});
+   $('fwDeathCancel22').onclick=close;$('fwDeathGo22').onclick=()=>{const e=liveEnemyAt(target),selected=[...ids].map(id=>actionDice().find(d=>d.id===id));if(!e||!e.active||selected.length!==2||selected.some(d=>!d||d.value<4)||e.elite||e.isElite||e.boss)return;saveUndoState();selected.forEach(d=>consumeDie(d.id));e.hp=0;e.defeated=true;e.active=false;e.rewardClaimed=true;if(target===currentPos)combatLock=!!liveEnemyAt(currentPos);activeCombat=null;logAction('Destino Mortal: enemigo eliminado en sala '+target+' con dos dados 4+.');close();draw();renderActions();window.__fwShowEnemyReward?.(target,e);};return;
+  }
+  if(type==='Revertir el destino'){
+   const ds=actionDice().filter(d=>d.value>=4),turn=window.__fwGetGameTurnV21?.()||1;
+   open('<h2>'+type+' · Sala '+currentPos+'</h2><p>'+desc[type]+'</p><p>Turno actual '+turn+'/20.</p><div id="fwRevertDice22">'+diceHTML(ds,'revertdie22')+'</div><p id="fwRevertCount22">0 / 2 dados</p><button class="primary" id="fwRevertGo22" disabled>Retroceder un turno</button><button id="fwRevertCancel22">Cancelar</button>');
+   const ids=new Set();document.querySelectorAll('[data-revertdie22]').forEach(b=>b.onclick=()=>{const id=Number(b.dataset.revertdie22);if(ids.has(id)){ids.delete(id);b.classList.remove('selected');}else if(ids.size<2){ids.add(id);b.classList.add('selected');}$('fwRevertCount22').textContent=ids.size+' / 2 dados';$('fwRevertGo22').disabled=ids.size!==2||turn<=1;});
+   $('fwRevertCancel22').onclick=close;$('fwRevertGo22').onclick=()=>{const result=window.__fwRevertGameTurnV21?.([...ids]);if(!result?.ok){$('fwRevertCount22').textContent=result?.message||'No se pudo retroceder.';return;}logAction('Revertir el destino: marcador '+result.from+' → '+result.to+'.');close();draw();renderActions();};return;
+  }
+  open('<h2>'+type+'</h2><p>'+desc[type]+'</p><button class="primary" id="fwGenericClose22">Cerrar</button>');$('fwGenericClose22').onclick=close;
+ }
+ window.__fwOpenRoomInteraction=function(type){const t=type||roomInteraction();if(!t||combatLock||pendingTrap===currentPos||dicePhase!=='actions')return;openRoom(t);};
+ const priorCanEnd=window.fateweaverCanEndTurn;
+ window.fateweaverCanEndTurn=function(){const pendingNoDice=dicePhase==='actions'&&pendingTrap===currentPos&&actionDice().length===0&&!movementPlacement&&selected===null&&!foresightMode&&!teleportMode;return pendingNoDice||!!priorCanEnd?.();};
+ let lastTrap=null,autoAdvance=false;const oldRender=renderActions;
+ renderActions=function(){
+  oldRender();
+  if(pendingTrap===null){lastTrap=null;return;}
+  const c=cells[pendingTrap],r=trap[c?.trap],box=$('actionControls');
+  const card=[...(box?.querySelectorAll('.action-card')||[])].find(x=>x.textContent.includes('Dardos Venenosos')||x.textContent.toLowerCase().includes('trampa'));
+  if(card&&r){card.innerHTML='<h3>'+r.name+'</h3><p>Encuentro pendiente. '+r.rule+' Fallo: '+(r.choice?'3 de daño o agotar 2 dados.':r.end?'termina el turno.':r.damage+' de daño.')+'</p><button class="primary" id="fwTrapButton22">Resolver '+r.name+'</button>';$('fwTrapButton22').onclick=openTrap22;}
+  if(lastTrap!==pendingTrap){lastTrap=pendingTrap;if(dicePhase==='actions'&&actionDice().length===0&&!autoAdvance){autoAdvance=true;setTimeout(()=>{if(pendingTrap===currentPos&&dicePhase==='actions'&&actionDice().length===0)window.__fwForceEndTurnV21?.();autoAdvance=false;},0);}}
+ };
+ document.addEventListener('click',ev=>{if(ev.target?.id==='prepContinue')setTimeout(()=>{if(pendingTrap===currentPos&&dicePhase==='actions'&&actionDice().length>0)openTrap22();},0);},true);
+ const expected={
+  1:['trap','Desactivar trampa','Dardos'],2:['interaction','Buscar',null],3:['enemy','Buscar',null],4:['interaction','Teletransportación',null],
+  5:['trap','Desactivar trampa','Bola de fuego'],6:['enemy','Buscar',null],7:['trap','Desactivar trampa','Derrumbe'],8:['interaction','Fuente de Curación',null],
+  9:['enemy','Buscar',null],10:['trap','Desactivar trampa','Foso de púas'],11:['interaction','Previsión Lejana',null],12:['enemy','Buscar',null],
+  13:['trap','Desactivar trampa','Inestabilidad del destino'],14:['enemy','Buscar',null],15:['trap','Desactivar trampa','Roca rodante'],
+  16:['interaction','Destino Mortal',null],17:['interaction','Convertidor de destino',null],18:['enemy','Buscar',null],19:['interaction','Forzar destino',null],20:['interaction','Revertir el destino',null]
+ };
+ const catalog=window.__fwRoomCatalogV21||[];
+ const rows=Object.entries(expected).map(([id,w])=>{const r=catalog.find(x=>x.id===Number(id));return {id:Number(id),name:r?.name||'Falta',ok:!!r&&r.kind===w[0]&&r.interaction===w[1]&&(r.trap||null)===w[2]};});
+ window.__fwRoomCatalogAuditV22={total:catalog.length,traps:catalog.filter(x=>x.kind==='trap').length,enemies:catalog.filter(x=>x.kind==='enemy').length,interactions:catalog.filter(x=>x.kind==='interaction').length,allMatch:rows.length===20&&rows.every(x=>x.ok),rows};
+ window.__fwDebugLog?.('Auditoría catálogo v22: '+(window.__fwRoomCatalogAuditV22.allMatch?'20/20 asignaciones correctas.':'hay discrepancias.'));
+})();
 </script>
 </body>
 </html>
