@@ -1648,7 +1648,7 @@ renderActions=function(){
   }
   if(type.startsWith('Entregar reliquia')){
    const id=carriedRelic;if(!id||id!==activeObjective||objectives[id].status!=='carried')return;
-   saveUndoState();if(!consumeDie(d.id))return;objectives[id].status='sealed';carriedRelic=null;seals++;logAction(`${objectiveLabel(id)} completado: reliquia entregada al Juez. D${d.id} consumido; sello ${seals}/3 colocado.`);
+   saveUndoState();if(!consumeDie(d.id))return;objectives[id].status='sealed';carriedRelic=null;seals++;logAction(`${objectiveLabel(id)} completado: reliquia entregada al Juez. D${d.id} consumido; sello ${seals}/2 colocado.`);
    renderActions();draw();refreshObjectiveUI();if(typeof refreshRail==='function')refreshRail();
    window.__fw27UI?.openModal?.('<h2>¡Has fortalecido el sello!</h2><p>Has colocado la reliquia en su lugar y has fortalecido el sello. Un nuevo hilo de tu destino comienza a revelarse. ¡Estás un paso más cerca de superar tu destino!</p><button type="button" class="primary" id="fwObjectiveSuccessClose">Continuar</button>');
    document.getElementById('fwObjectiveSuccessClose')?.addEventListener('click',()=>window.__fw27UI?.closeModal?.());
