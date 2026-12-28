@@ -192,8 +192,8 @@ button:hover{border-color:var(--gold);filter:brightness(1.1)}button:disabled{opa
         <h2>Estado de la partida</h2>
         <div class="stat"><span>Acciones de movimiento</span><strong id="turnCount">0</strong></div>
         <div class="stat"><span>Habitaciones reveladas</span><strong id="count">1 / 16</strong></div>
-        <div class="stat"><span>Habitaciones normales elegidas</span><strong>12 / 20</strong></div>
-        <div class="stat"><span>Objetivos</span><strong>0 / 3</strong></div>
+        <div class="stat"><span>Habitaciones normales elegidas</span><strong>13 / 20</strong></div>
+        <div class="stat"><span>Objetivos</span><strong>0 / 2</strong></div>
         <div class="stat"><span>Habitaciones ocultas sin acceso</span><strong id="blocked">—</strong></div>
         <p class="small" id="status">La cámara del Juez está descubierta. Selecciona una habitación azul para explorar.</p>
       </section>
@@ -282,6 +282,7 @@ function canReveal(pos){return !revealed.has(pos)&&validRotations(pos).length>0}
 function canMoveTo(pos){return revealed.has(pos)&&pos!==currentPos&&connectedTo(pos,currentPos,cells[pos].rotation)}
 function doorHTML(card,rot){return rotatedDoors(card,rot).map(d=>`<i class="door ${d.toLowerCase()}"></i>`).join('')}
 function saveUndoState(){
+ if(window.__fwUndoAlreadySaved)return;
  // Snapshot completo: una trampa no puede quedar activa ni conservar un dado
  // gastado cuando se deshace la entrada que la activó.
  undoStack.push({
@@ -295,7 +296,17 @@ function saveUndoState(){
   pendingTrap:typeof pendingTrap!=='undefined'?pendingTrap:null,
   teleportMode:typeof teleportMode!=='undefined'?teleportMode:false,
   foresightMode:typeof foresightMode!=='undefined'?foresightMode:false,
-  enemyState:typeof enemyState!=='undefined'?JSON.parse(JSON.stringify(enemyState)):{}
+  enemyState:typeof enemyState!=='undefined'?JSON.parse(JSON.stringify(enemyState)): {},
+  dice:typeof dice!=='undefined'?JSON.parse(JSON.stringify(dice)):[],
+  dicePhase:typeof dicePhase!=='undefined'?dicePhase:'idle',
+  rerollsLeft:typeof rerollsLeft!=='undefined'?rerollsLeft:0,
+  selectedForReroll:typeof selectedForReroll!=='undefined'?[...selectedForReroll]:[],
+  comboAssignments:typeof comboAssignments!=='undefined'?JSON.parse(JSON.stringify(comboAssignments)):[],
+  comboChoice:typeof comboChoice!=='undefined'?comboChoice:'',
+  comboPreview:typeof comboPreview!=='undefined'?JSON.parse(JSON.stringify(comboPreview)):null,
+  activeCombat:typeof activeCombat!=='undefined'?JSON.parse(JSON.stringify(activeCombat)):null,
+  weaponSetup:typeof weaponSetup!=='undefined'?weaponSetup:null,
+  enemySpawned:typeof window.__fwGetEnemySpawned==='function'?window.__fwGetEnemySpawned():{}
  });
 }
 function undoLastAction(){
@@ -315,6 +326,17 @@ function undoLastAction(){
  if(typeof teleportMode!=='undefined')teleportMode=state.teleportMode??false;
  if(typeof foresightMode!=='undefined')foresightMode=state.foresightMode??false;
  if(typeof enemyState!=='undefined')enemyState=JSON.parse(JSON.stringify(state.enemyState||{}));
+ if(typeof dice!=='undefined'&&state.dice)dice=JSON.parse(JSON.stringify(state.dice));
+ if(typeof dicePhase!=='undefined'&&state.dicePhase)dicePhase=state.dicePhase;
+ if(typeof rerollsLeft!=='undefined'&&state.rerollsLeft!==undefined)rerollsLeft=state.rerollsLeft;
+ if(typeof selectedForReroll!=='undefined')selectedForReroll=new Set(state.selectedForReroll||[]);
+ if(typeof comboAssignments!=='undefined'&&state.comboAssignments)comboAssignments=JSON.parse(JSON.stringify(state.comboAssignments));
+ if(typeof comboChoice!=='undefined'&&state.comboChoice!==undefined)comboChoice=state.comboChoice;
+ if(typeof comboPreview!=='undefined')comboPreview=state.comboPreview?JSON.parse(JSON.stringify(state.comboPreview)):null;
+ if(typeof activeCombat!=='undefined')activeCombat=state.activeCombat?JSON.parse(JSON.stringify(state.activeCombat)):null;
+ if(typeof weaponSetup!=='undefined'&&state.weaponSetup!==null)weaponSetup=state.weaponSetup;
+ if(typeof window.__fwSetEnemySpawned==='function')window.__fwSetEnemySpawned(state.enemySpawned||{});
+ if(typeof window.__fwResetFightChoice==='function')window.__fwResetFightChoice();
  $('log').innerHTML=history.length?history.map(x=>`<li>${x}</li>`).join(''):`<li>Mazmorra preparada. Cámara del Juez revelada en la posición ${startPos}.</li>`;
  draw();renderSelection();
  if(typeof renderActions==='function')renderActions();
@@ -361,14 +383,7 @@ function choose(pos){
  if(!canReveal(pos))return;
  selected=pos;previewRot=validRotations(pos)[0]??0;draw();renderSelection();
 }
-function moveMeeple(pos){
- if(!canMoveTo(pos))return;
- saveUndoState();
- const old=currentPos;currentPos=pos;turnCount++;
- history.unshift(`Movimiento ${turnCount}: habitación ${old} → ${pos} (habitación ya explorada).`);
- $('log').innerHTML=history.map(x=>`<li>${x}</li>`).join('');
- draw();renderSelection();
-}
+ /* Auditoría pass 1: declaración obsoleta de moveMeeple eliminada; se conserva la implementación activa posterior. */
 function renderSelection(){
  const panel=$('selection');
  if(selected===null){
@@ -533,21 +548,33 @@ function consumeDie(id){if(!actionDice().some(d=>d.id===Number(id)))return false
 function adjacentEnemyTargets(){const weapon=testWeapons[weaponSetup];const ranged=weaponSetup!=='daggers' && weaponSetup!=='daggerShield' ? true : false;return Object.keys(enemyState).map(Number).filter(pos=>{const e=liveEnemyAt(pos);if(!e||!e.active)return false;if(pos===currentPos)return true;const n=neighbors(currentPos).find(x=>x.pos===pos);if(!n||!connectedTo(currentPos,pos,cells[pos].rotation))return false;return weaponSetup==='bastard'?false:true})}
 function weaponLabel(){return weaponSetup==='daggers'?'Dos dagas':weaponSetup==='daggerShield'?'Daga y escudo':'Espada bastarda'}
 function movementOptions(){return actionDice()}
-function beginMovement(){if(combatLock||!actionDice().length)return;const sel=document.getElementById('moveDie');if(!sel||!sel.value)return;const d=dice.find(x=>x.id===Number(sel.value));if(!d||!consumeDie(d.id))return;movementPoints=d.color==='green'?2:1;selectedMoveDie=d.id;renderActions();$('actionStatus').textContent=`Movimiento iniciado: ${movementPoints} punto(s). Selecciona una habitación conectada en el mapa.`}
+function beginMovement(){if(combatLock||!actionDice().length)return;const sel=document.getElementById('moveDie');if(!sel||!sel.value)return;const d=dice.find(x=>x.id===Number(sel.value));if(!d)return;saveUndoState();if(!consumeDie(d.id))return;movementPoints=d.color==='green'?2:1;selectedMoveDie=d.id;renderActions();$('actionStatus').textContent=`Movimiento iniciado: ${movementPoints} punto(s). Selecciona una habitación conectada en el mapa.`}
 function moveMeeple(pos){
  if(!canMoveTo(pos)||movementPoints<=0||combatLock)return;
  saveUndoState();const old=currentPos;currentPos=pos;movementPoints--;turnCount++;
- const e=liveEnemyAt(pos);if(e){e.active=true;combatLock=true;movementPoints=0;history.unshift(`Entras en la habitación ${pos}: el Esqueleto guerrero se activa. El movimiento se interrumpe.`)}else if(cells[pos].roomKind==='trap'&&!cells[pos].trapDone){pendingTrap=pos;history.unshift(`Dardos Venenosos: debes intentar evitarlos.`)}else history.unshift(`Movimiento ${turnCount}: habitación ${old} → ${pos}.`);
+ const e=liveEnemyAt(pos);if(e){e.active=true;combatLock=true;history.unshift(`Entras en la habitación ${pos}: ${e.kind||'Enemigo'} activo. El movimiento se interrumpe.`)}else if(cells[pos].roomKind==='trap'&&!cells[pos].trapDone){cells[pos].trapAttempted=false;cells[pos].trapAvoided=false;pendingTrap=pos;history.unshift(`Dardos Venenosos: debes intentar evitarlos.`)}else history.unshift(`Movimiento ${turnCount}: habitación ${old} → ${pos}.`);
  $('log').innerHTML=history.map(x=>`<li>${x}</li>`).join('');draw();renderSelection();renderActions();
 }
 const originalConfirmReveal=confirmReveal;
-confirmReveal=function(){if(movementPoints<=0||combatLock){$('actionStatus').textContent='Necesitas puntos de movimiento para entrar en una habitación.';return}const target=selected;if(target===null)return;const old=currentPos;originalConfirmReveal();if(currentPos!==old){movementPoints--;const e=liveEnemyAt(currentPos);if(e){e.active=true;combatLock=true;movementPoints=0;history.unshift(`El Esqueleto guerrero de la habitación ${currentPos} se activa. Movimiento interrumpido.`)}else if(cells[currentPos].roomKind==='trap'&&!cells[currentPos].trapDone){pendingTrap=currentPos;history.unshift('Dardos Venenosos: debes intentar evitarlos.')} $('log').innerHTML=history.map(x=>`<li>${x}</li>`).join('');renderActions();draw()}};
+confirmReveal=function(){if(movementPoints<=0||combatLock){$('actionStatus').textContent='Necesitas puntos de movimiento para entrar en una habitación.';return}const target=selected;if(target===null)return;const old=currentPos;originalConfirmReveal();if(currentPos!==old){movementPoints--;const e=liveEnemyAt(currentPos);if(e){e.active=true;combatLock=true;history.unshift(`Enemigo activo en la habitación ${currentPos}. Movimiento interrumpido.`)}else if(cells[currentPos].roomKind==='trap'&&!cells[currentPos].trapDone){cells[currentPos].trapAttempted=false;cells[currentPos].trapAvoided=false;pendingTrap=currentPos;history.unshift('Dardos Venenosos: debes intentar evitarlos.')} $('log').innerHTML=history.map(x=>`<li>${x}</li>`).join('');renderActions();draw()}};
 function roomInteraction(){const c=cells[currentPos];return c&&c.interaction&&!c.interactionDone?c.interaction:null}
 function interactRoom(){const type=roomInteraction();const sel=$('interactDie');if(!type||!sel||!sel.value)return;const d=dice.find(x=>x.id===Number(sel.value));if(!d||!actionDice().some(x=>x.id===d.id))return;
- if(type==='Buscar'){const val=d.value+(d.color==='blue'?1:0);if(val<4){consumeDie(d.id);logAction('Búsqueda fallida. El dado se agota.')}else{consumeDie(d.id);logAction('Búsqueda superada: objeto recuperado del descarte (marcador de prueba).')}}
- else if(type==='Fuente de Curación'){consumeDie(d.id);playerHP=Math.min(10,playerHP+3);logAction('La fuente restaura 3 puntos de salud.')}
+ if(type==='Buscar'){
+  const val=d.value+(d.color==='blue'?1:0),success=val>=4;
+  if(!consumeDie(d.id))return;
+  if(success)logAction('Búsqueda superada: objeto recuperado del descarte (marcador de prueba).');
+  else logAction('Búsqueda fallida. El dado se agota.');
+  if(window.__fw27UI?.openModal){
+   const detail=success
+    ? 'Has superado el requisito y la búsqueda ha sido exitosa. El objeto recuperado del descarte sigue siendo un efecto provisional: todavía no está definida su resolución.'
+    : `Tu resultado fue ${val}; necesitabas 4 o más. El dado se agota y no recuperas ningún objeto.`;
+   window.__fw27UI.openModal(`<h2>${success?'Búsqueda exitosa':'Búsqueda fallida'}</h2><p>${detail}</p><button class="primary" id="fwSearchResultClose">Aceptar</button>`);
+   $('fwSearchResultClose').onclick=()=>{window.__fw27UI.closeModal();setTimeout(()=>window.__fwMaybeShowExhaustedPrompt?.(),50);};
+  }
+ }
+ else if(type==='Fuente de Curación'){consumeDie(d.id);playerHP=Math.min(maxHealth,playerHP+2);logAction('La fuente restaura 2 puntos de salud.')}
  else if(type==='Portal de Teletransporte'){consumeDie(d.id);teleportMode=true;logAction('Portal activado: selecciona cualquier habitación revelada para teletransportarte.');}
- cells[currentPos].interactionDone=true;renderActions();}
+ renderActions();}
 let teleportMode=false,pendingTrap=null;
 function logAction(msg){history.unshift(msg);$('log').innerHTML=history.map(x=>`<li>${x}</li>`).join('')}
 const originalMoveMeeple=moveMeeple;
@@ -577,14 +604,14 @@ let foresightMode=false;
 const priorChoose=choose;
 choose=function(pos){if(foresightMode){if(!neighbors(currentPos).some(n=>n.pos===pos)||revealed.has(pos))return;selected=pos;previewRot=validRotations(pos)[0]??0;draw();renderSelection();return}priorChoose(pos)};
 const priorConfirmReveal=confirmReveal;
-confirmReveal=function(){if(foresightMode){if(selected===null)return;const pos=selected,entry=entryFromCurrent(pos);if(!entry||!rotatedDoors(cells[pos],previewRot).includes(entry.dir))return;saveUndoState();cells[pos].rotation=previewRot;revealed.add(pos);selected=null;foresightMode=false;const e=liveEnemyAt(pos);if(e)e.active=true;logAction(`Previsión revela habitación ${pos}${e?' y activa al Esqueleto guerrero, que permanece allí.':'.'}`);draw();renderSelection();renderActions();return}priorConfirmReveal();};
-function resolveTrap(){if(pendingTrap===null)return;const c=cells[pendingTrap];if(c.trapAttempted)return;const sel=$('trapDie');if(!sel||!sel.value)return;const d=dice.find(x=>x.id===Number(sel.value));if(!d||!consumeDie(d.id))return;const success=d.value+(d.color==='green'?1:0)>=4;c.trapAttempted=true;if(!success){playerHP=Math.max(0,playerHP-2);logAction('Fallas al evitar los Dardos Venenosos: recibes 2 de daño.')}else logAction('Evitas los Dardos Venenosos.');renderActions()}
+confirmReveal=function(){if(foresightMode){if(selected===null)return;const pos=selected,entry=entryFromCurrent(pos);if(!entry||!rotatedDoors(cells[pos],previewRot).includes(entry.dir))return;saveUndoState();cells[pos].rotation=previewRot;revealed.add(pos);selected=null;foresightMode=false;const e=window.__fwEnsureEnemyV21?.(pos);if(e)e.active=true;logAction(`Previsión revela habitación ${pos}${e?' y genera un enemigo que permanece allí.':'.'}`);draw();renderSelection();renderActions();return}priorConfirmReveal();};
+function resolveTrap(){if(pendingTrap===null)return;const c=cells[pendingTrap];if(c.trapAttempted)return;const sel=$('trapDie');if(!sel||!sel.value)return;const d=dice.find(x=>x.id===Number(sel.value));if(!d||!consumeDie(d.id))return;const success=d.value+(d.color==='green'?1:0)>=4;c.trapAttempted=true;if(!success){playerHP=Math.max(0,playerHP-3);logAction('Fallas al evitar los Dardos Venenosos: recibes 2 de daño.')}else logAction('Evitas los Dardos Venenosos.');renderActions()}
 function disarmTrap(){if(pendingTrap===null)return;const sel=$('disarmDie');if(!sel||!sel.value)return;const d=dice.find(x=>x.id===Number(sel.value));if(!d||d.color!=='green'||d.value<4||!consumeDie(d.id))return;cells[pendingTrap].trapDone=true;logAction('Trampa desactivada.');pendingTrap=null;renderActions()}
-function continueAfterTrap(){if(pendingTrap===null)return;cells[pendingTrap].trapDone=true;pendingTrap=null;renderActions()}
+function continueAfterTrap(){if(pendingTrap===null)return;pendingTrap=null;renderActions()}
 function startCombat(){const target=Number($('combatTarget')?.value);if(!target)return;const e=liveEnemyAt(target);if(!e||!e.active)return;activeCombat={target,attack:[],defense:[],shieldDie:null,weapon:weaponSetup};renderActions()}
 function addCombatDie(which){const sel=$(which==='attack'?'attackDie':'defenseDie');if(!sel||!sel.value||!activeCombat)return;const id=Number(sel.value),d=dice.find(x=>x.id===id);if(!d||!actionDice().some(x=>x.id===id)||activeCombat.attack.includes(id)||activeCombat.defense.includes(id)||activeCombat.shieldDie===id)return;if(which==='defense'&&d.value>5)return;const arr=activeCombat[which];if(arr.includes(id))return;arr.push(id);renderActions()}
 function assignedValue(ids){return ids.reduce((sum,id)=>sum+(dice.find(d=>d.id===id)?.value||0),0)}
-function resolveCombat(){if(!activeCombat)return;const w=testWeapons[weaponSetup].find(x=>x.kind==='dagger'||x.kind==='bastard')||testWeapons[weaponSetup][0];const attackDice=activeCombat.attack.map(id=>dice.find(d=>d.id===id));const total=assignedValue(activeCombat.attack);const invalidDaggerPairs=weaponSetup==='daggers'&&(attackDice.length>4|| (attackDice.length>2&&assignedValue(activeCombat.attack.slice(0,2))>4)||(attackDice.length>3&&assignedValue(activeCombat.attack.slice(2,4))>4));const slots=weaponSetup==='daggers'?4:w.slots;const max=weaponSetup==='daggers'?8:w.max;if(attackDice.length>slots||total>max||invalidDaggerPairs||!attackDice.length){$('combatFeedback').textContent=`Arma inválida: ${w.name} admite ${w.slots} dado(s), suma máxima ${w.max}.`;return}const redBonus=attackDice.filter(d=>d.color==='red').length;const attack=total+redBonus;const target=activeCombat.target,e=liveEnemyAt(target);if(!e)return;activeCombat.attack.concat(activeCombat.defense).concat(activeCombat.shieldDie?[activeCombat.shieldDie]:[]).forEach(consumeDie);const damage=attack>4?1:0;e.hp-=damage;const maxAttackDie=Math.max(...attackDice.map(d=>d.value));let msg=`Ataque ${attack} (dados ${total} + ${redBonus} por dados rojos): ${damage?'impacta y derrota al esqueleto.':'no supera defensa 4.'}`;
+function resolveCombat(){if(!activeCombat)return;saveUndoState();const w=testWeapons[weaponSetup].find(x=>x.kind==='dagger'||x.kind==='bastard')||testWeapons[weaponSetup][0];const attackDice=activeCombat.attack.map(id=>dice.find(d=>d.id===id));const total=assignedValue(activeCombat.attack);const invalidDaggerPairs=weaponSetup==='daggers'&&(attackDice.length>4|| (attackDice.length>2&&assignedValue(activeCombat.attack.slice(0,2))>4)||(attackDice.length>3&&assignedValue(activeCombat.attack.slice(2,4))>4));const slots=weaponSetup==='daggers'?4:w.slots;const max=weaponSetup==='daggers'?8:w.max;if(attackDice.length>slots||total>max||invalidDaggerPairs||!attackDice.length){$('combatFeedback').textContent=`Arma inválida: ${w.name} admite ${w.slots} dado(s), suma máxima ${w.max}.`;return}const redBonus=attackDice.filter(d=>d.color==='red').length;const attack=total+redBonus;const target=activeCombat.target,e=liveEnemyAt(target);if(!e)return;activeCombat.attack.concat(activeCombat.defense).concat(activeCombat.shieldDie?[activeCombat.shieldDie]:[]).forEach(consumeDie);const damage=attack>e.defense?1:0;e.hp-=damage;const maxAttackDie=Math.max(...attackDice.map(d=>d.value));let msg=`Ataque ${attack} (dados ${total} + ${redBonus} por dados rojos): ${damage?'impacta y derrota al esqueleto.':'no supera defensa ${e.defense}.'}`;
  if(e.hp<=0){e.defeated=true;e.active=false;msg+=' No hay contraataque.';if(target===currentPos)combatLock=false;activeCombat=null;logAction(msg);renderActions();draw();return}
  const counter=maxAttackDie+e.counterMelee;const armorIds=activeCombat.defense;const armorDice=armorIds.map(id=>dice.find(d=>d.id===id));let defense=armorDice.reduce((s,d)=>s+d.value,0);if(weaponSetup==='daggerShield'&&activeCombat.shieldDie){const shieldDie=dice.find(d=>d.id===activeCombat.shieldDie);if(shieldDie)defense+=shieldDie.value}const hit=Math.max(0,counter-defense);playerHP=Math.max(0,playerHP-hit);msg+=` Contraataque ${counter}; defensa ${defense}; recibes ${hit} de daño.`;activeCombat=null;logAction(msg);if(playerHP<=0){combatLock=true;logAction('El Fateweaver ha caído.')}renderActions();}
 function renderActions(){const box=$('actionControls');if(!box)return;const avail=actionDice();const dieOpts=avail.map(d=>`<option value="${d.id}">D${d.id} · ${d.color} · ${d.value}</option>`).join('');const enemyPositions=Object.keys(enemyState).map(Number).filter(p=>{const e=liveEnemyAt(p);return e&&e.active});const nearby=enemyPositions.filter(p=>p===currentPos);const locked=combatLock||enemyInMelee()||pendingTrap!==null;let html=`<div class="stat"><span>Salud</span><strong>${playerHP}/10</strong></div><div class="stat"><span>Dados restantes</span><strong>${avail.length}</strong></div><div class="stat"><span>Arma</span><strong>${weaponLabel()}</strong></div>`;
@@ -801,15 +828,35 @@ newGame();
  launcher.addEventListener('click',()=>{if(actionPanel.classList.contains('modal-visible'))closeActions();else openActions()});backdrop.addEventListener('click',closeActions);
  const turnChoice=document.createElement('div');turnChoice.className='turn-choice';turnChoice.id='turnChoice';turnChoice.innerHTML='<div class="turn-choice-card"><h2>El enemigo sigue en pie</h2><p>¿Qué quieres hacer al comenzar este turno?</p><button class="primary" id="continueFight">Continuar luchando</button><button id="leaveFight">Moverme</button></div>';document.body.appendChild(turnChoice);
  let pendingFightChoice=false,enemySpawned={},combatDisengaged=false;
- function makeEnemy(pos){if(enemySpawned[pos])return;enemySpawned[pos]=true;enemyState[pos]={hp:1,maxHP:1,active:true,defeated:false,defense:4,counterMelee:2,counterRange:1,counterMagic:1,movement:2,kind:'Esqueleto guerrero'};}
+ window.__fwGetEnemySpawned=()=>({...enemySpawned});
+ window.__fwSetEnemySpawned=v=>{enemySpawned={...(v||{})};};
+ window.__fwResetFightChoice=()=>{pendingFightChoice=false;combatDisengaged=false;turnChoice.classList.remove('open');};
+ function makeEnemy(pos){
+  if(enemySpawned[pos])return;enemySpawned[pos]=true;
+  const kind=window.__fwDrawEnemyV21?.()||'Esqueleto Guerrero';
+  const defs={
+   'Esqueleto Guerrero':{hp:1,defense:5,counterMelee:2,counterRange:1,counterMagic:1,movement:2,range:0,rangeType:'melee'},
+   'Esqueleto Arquero':{hp:1,defense:4,counterMelee:1,counterRange:2,counterMagic:1,movement:3,range:2,rangeType:'distance'},
+   'Esqueleto Hechicero':{hp:1,defense:4,counterMelee:1,counterRange:1,counterMagic:2,movement:2,range:3,rangeType:'magic'},
+   'Esqueleto Guardián':{hp:1,defense:6,counterMelee:2,counterRange:1,counterMagic:1,movement:2,range:0,rangeType:'melee'},
+   'Necrófago':{hp:1,defense:5,counterMelee:2,counterRange:1,counterMagic:2,movement:2,range:0,rangeType:'melee'},
+   'Espectro':{hp:1,defense:4,counterMelee:2,counterRange:2,counterMagic:2,movement:4,range:2,rangeType:'magic'},
+   'Esqueleto Lancero':{hp:1,defense:4,counterMelee:2,counterRange:2,counterMagic:1,movement:2,range:1,rangeType:'distance'},
+   'Banshee':{hp:1,defense:5,counterMelee:1,counterRange:2,counterMagic:2,movement:4,range:3,rangeType:'distance'},
+   'Brujo Corrupto':{hp:1,defense:4,counterMelee:1,counterRange:1,counterMagic:3,movement:2,range:2,rangeType:'magic'}
+  };
+  const d=defs[kind]||defs['Esqueleto Guerrero'];
+  enemyState[pos]={...d,maxHP:d.hp,baseDefense:d.defense,baseCounterMelee:d.counterMelee,baseCounterRange:d.counterRange,baseCounterMagic:d.counterMagic,active:true,defeated:false,kind};
+ }
  function ensureEnemy(pos){if(cells[pos]?.roomKind==='enemy')makeEnemy(pos);return liveEnemyAt(pos)}
+  window.__fwEnsureEnemyV21=ensureEnemy;
  const oldReset=resetActionState;
  resetActionState=function(){oldReset();enemyState={};enemySpawned={};Object.keys(cells).forEach(k=>{if(revealed.has(Number(k))&&cells[k].roomKind==='enemy')makeEnemy(Number(k))});pendingFightChoice=false;combatDisengaged=false;turnChoice.classList.remove('open')};
  const oldConfirm=confirmReveal;
  confirmReveal=function(){const pos=selected;oldConfirm();if(pos!==null&&revealed.has(pos)&&cells[pos]?.roomKind==='enemy'){const e=ensureEnemy(pos);if(e){e.active=true;combatLock=true}}draw();renderActions()};
  const oldEnemyInMelee=enemyInMelee;enemyInMelee=function(){return combatDisengaged?false:oldEnemyInMelee()};
  const oldMove=moveMeeple;
- moveMeeple=function(pos){combatDisengaged=false;if(cells[pos]?.roomKind==='enemy'&&!enemySpawned[pos])makeEnemy(pos);oldMove(pos);if(revealed.has(pos)&&cells[pos]?.roomKind==='enemy'){const e=ensureEnemy(pos);if(e&&!e.defeated){e.active=true;combatLock=true;movementPoints=0}}draw();renderActions()};
+ moveMeeple=function(pos){combatDisengaged=false;if(cells[pos]?.roomKind==='enemy'&&!enemySpawned[pos])makeEnemy(pos);oldMove(pos);if(revealed.has(pos)&&cells[pos]?.roomKind==='enemy'){const e=ensureEnemy(pos);if(e&&!e.defeated){e.active=true;combatLock=true}}draw();renderActions()};
  const oldPreview=previewRoomFromModal;
  previewRoomFromModal=function(){const pos=roomModalTarget;oldPreview();if(pos!==null&&revealed.has(pos)&&cells[pos]?.roomKind==='enemy'){const e=ensureEnemy(pos);if(e)e.active=true}draw();renderActions()};
  // El enemigo solo existe desde que su habitación se revela; regresar no lo duplica.
@@ -835,7 +882,19 @@ newGame();
  resolveCombat=function(){if(!activeCombat)return;const target=activeCombat.target,e=liveEnemyAt(target);if(!e)return;const atkIds=[...activeCombat.attack],defIds=[...activeCombat.defense],shield=activeCombat.shieldDie;const attackDice=atkIds.map(id=>dice.find(d=>d.id===id));if(!atkIds.length){const f=$('combatFeedback');if(f)f.textContent='Asigna al menos un dado de ataque.';return}if(weaponSetup==='daggers'&&(atkIds.length>2||attackDice.some(d=>d.value>4)||assignedValue(atkIds)>4)){const f=$('combatFeedback');if(f)f.textContent='Las dos dagas admiten hasta 2 dados en total y la suma no puede superar 4.';return}oldResolve();draw();
   if(e.hp>0&&!e.defeated){combatLock=true;pendingFightChoice=true;activeCombat=null;renderActions();setTimeout(()=>{alertTurnEnd()},0)}else{combatLock=false;pendingFightChoice=false;closeActions();renderActions()}
  };
- function alertTurnEnd(){turnChoice.querySelector('h2').textContent='Turno terminado';turnChoice.querySelector('p').textContent='El enemigo sobrevivió al ataque y ya resolvió su contraataque. Pulsa Aceptar para cerrar este turno.';const yes=$('continueFight'),no=$('leaveFight');yes.textContent='Aceptar';no.style.display='none';yes.onclick=()=>{turnChoice.classList.remove('open');dicePhase='idle';initDice();combatLock=true;movementPoints=0;activeCombat=null;renderActions();turnChoice.querySelector('h2').textContent='El enemigo sigue en pie';turnChoice.querySelector('p').textContent='¿Qué quieres hacer al comenzar este turno?';yes.textContent='Continuar luchando';no.style.display='block';yes.onclick=()=>beginNextCombat();no.onclick=()=>leaveCombatAndMove();turnChoice.classList.add('open')};no.style.display='none';turnChoice.classList.add('open')}
+ function alertTurnEnd(){
+  // El contraataque de esta ronda ya se resolvió. Cierra el turno y prepara dados nuevos
+  // antes de ofrecer al jugador continuar el combate o retirarse.
+  if(typeof window.__fwForceEndTurnV21==='function')window.__fwForceEndTurnV21();
+  else{dicePhase='idle';initDice();}
+  combatLock=true;movementPoints=0;selectedMoveDie=null;activeCombat=null;renderActions();
+  const yes=$('continueFight'),no=$('leaveFight');
+  turnChoice.querySelector('h2').textContent='El enemigo sigue en pie';
+  turnChoice.querySelector('p').textContent='Ha comenzado un nuevo turno. ¿Quieres continuar combatiendo o huir y seguir explorando?';
+  yes.textContent='Continuar combatiendo';no.textContent='Huir y moverme';
+  no.style.display='block';yes.onclick=()=>beginNextCombat();no.onclick=()=>leaveCombatAndMove();
+  turnChoice.classList.add('open');
+}
  function beginNextCombat(){turnChoice.classList.remove('open');combatDisengaged=false;combatLock=true;const e=liveEnemyAt(currentPos);activeCombat=e?{target:currentPos,attack:[],defense:[],shieldDie:null,weapon:weaponSetup}:null;renderActions();openActions()}
  function leaveCombatAndMove(){turnChoice.classList.remove('open');combatLock=false;combatDisengaged=true;activeCombat=null;movementPoints=0;renderActions();openActions()}
  $('continueFight').onclick=()=>beginNextCombat();$('leaveFight').onclick=()=>leaveCombatAndMove();
@@ -883,6 +942,8 @@ window.__fw27UI=window.__fw27UI||{};window.__fw27UI.closeModal=closeModal;
  $('ctxClose').onclick=closeModal;modal.addEventListener('click',e=>{if(e.target===modal)closeModal()});
  function stamp(){return new Date().toLocaleTimeString('es-ES',{hour12:false})}
  function addLog(msg){logLines.push(`[${stamp()}] ${msg}`)}
+ window.__fwDebugLog=(msg)=>addLog(msg);
+ window.__fwDebugClick=(ev,source='document')=>{try{if(ev.__fwLogged)return;ev.__fwLogged=true;const t=ev.target,el=t?.closest?.('button,[role=button],.tile,.fw30-interaction-marker,.fw33-trap-marker')||t;const desc=[el?.tagName?.toLowerCase()||'?',el?.id?`#${el.id}`:'',typeof el?.className==='string'&&el.className?'.'+el.className.trim().replace(/\s+/g,'.'):'',String(el?.innerText||el?.textContent||'').trim().replace(/\s+/g,' ').slice(0,70)].join('');addLog(`CLICK ${source}: ${desc||'(sin objetivo)'} | target=${t?.tagName?.toLowerCase()||'?'} | turno=${turnCount} sala=${currentPos} fase=${dicePhase} dados=${actionDice().map(d=>`D${d.id}:${d.value}/${d.color}`).join(',')||'ninguno'} | panel=${!!document.getElementById('fw30InteractionPanel')} | marcador=${!!document.querySelector('.fw30-interaction-marker')}`);}catch(err){addLog(`CLICK LOGGER ERROR: ${String(err)}`)}};
  function syncHistory(){if(!Array.isArray(history))return;const fresh=history.filter(x=>!seenHistory.has(x));fresh.reverse().forEach(x=>addLog(x));history.forEach(x=>seenHistory.add(x))}
  const baseLogAction=logAction;logAction=function(msg){baseLogAction(msg);seenHistory.add(msg);addLog(msg);refreshContext()};
  const baseRenderActions=renderActions;renderActions=function(){baseRenderActions();if($('roomModalTitle')?.textContent==='Interacción disponible')$('roomModalBackdrop').classList.remove('open');refreshContext()};
@@ -891,7 +952,7 @@ window.__fw27UI=window.__fw27UI||{};window.__fw27UI.closeModal=closeModal;
  function lockedNow(){return (currentThreat()==='trap')||(currentThreat()==='enemy'&&(combatLock||enemyInMelee()))}
  function validRangedTargets(){return Object.keys(enemyState||{}).map(Number).filter(pos=>{const e=enemyFor(pos);if(!e||!e.active||pos===currentPos)return false;const range=(selectedGear==='wandShield'||selectedGear==='daggerWand'||selectedGear==='wandDagger')?2:(selectedGear==='bow'||selectedGear==='staff')?1:0;if(!range)return false;return pathDistance(currentPos,pos,range)<=range})}
  function refreshDock(){dock.querySelector('#ctxMove').disabled=lockedNow()||!actionDice().length;dock.querySelector('#ctxMove').style.opacity=dock.querySelector('#ctxMove').disabled?'.45':'1';dock.querySelector('#ctxMove').textContent=movementPoints?`Mover · ${movementPoints}`:'Mover';
-  const threat=currentThreat();let old=dock.querySelector('#ctxThreat');if(old)old.remove();if(threat){const b=document.createElement('button');b.id='ctxThreat';b.className=threat==='enemy'?'alert-enemy':'alert-trap';b.textContent=threat==='enemy'?'ENEMIGO · abrir combate':'TRAMPA · resolver';b.onclick=()=>threat==='enemy'?openCombat(currentPos):openTrap();dock.insertBefore(b,dock.querySelector('#ctxLog'))}
+  const threat=currentThreat();let old=dock.querySelector('#ctxThreat');if(old)old.remove();if(threat){const b=document.createElement('button');b.id='ctxThreat';b.className=threat==='enemy'?'alert-enemy':'alert-trap';b.textContent=threat==='enemy'?'ENEMIGO · abrir combate':'TRAMPA · resolver';b.onclick=()=>threat==='enemy'?window.__fw27UI?.openCombat?.(currentPos):openTrap();dock.insertBefore(b,dock.querySelector('#ctxLog'))}
  }
  function refreshContext(){syncHistory();refreshDock();}
  $('ctxMove').onclick=()=>{if(lockedNow()||!actionDice().length)return;openModal('<h2>Movimiento</h2><p>Selecciona el dado que gastarás. Verde concede 2 puntos; los demás, 1.</p><select id="ctxMoveDie"><option value="">Seleccionar dado</option>'+actionDice().map(d=>`<option value="${d.id}">D${d.id} · ${d.color} · ${d.value}</option>`).join('')+'</select><button class="primary" id="ctxStartMove">Iniciar movimiento</button>');$('ctxStartMove').onclick=()=>{const d=dice.find(x=>x.id===Number($('ctxMoveDie').value));if(!d||!consumeDie(d.id))return;movementPoints=d.color==='green'?2:1;selectedMoveDie=d.id;addLog(`Movimiento iniciado: dado ${d.id} (${d.color}, valor ${d.value}); ${movementPoints} punto(s).`);closeModal();draw();refreshContext()}}
@@ -899,66 +960,117 @@ window.__fw27UI=window.__fw27UI||{};window.__fw27UI.closeModal=closeModal;
  function miniDice(){return actionDice().map(d=>`<span class="mini-die ${d.color}">${d.value}</span>`).join('')||'<span class="small">Ninguno</span>'}
  function enemyHtml(pos,e){return `<div class="combat-summary"><h3>${e.kind||'Enemigo'} · Habitación ${pos}</h3><div class="combat-grid"><div class="combat-stat">HP: <b>${e.hp}/${e.maxHP||e.hp}</b></div><div class="combat-stat">Armadura: <b>${e.defense}</b></div><div class="combat-stat">Contraataque cuerpo a cuerpo: <b>máx. dado + ${e.counterMelee}</b></div><div class="combat-stat">Contraataque a distancia: <b>${e.counterRange}</b></div><div class="combat-stat">Contraataque mágico: <b>${e.counterMagic}</b></div><div class="combat-stat">Ubicación: <b>${pos}</b></div></div></div>`}
  function playerHtml(){const atk=activeCombat?assignedValue(activeCombat.attack)+activeCombat.attack.filter(id=>dice.find(d=>d.id===id)?.color==='red').length:0;const def=activeCombat?assignedValue(activeCombat.defense)+(activeCombat.shieldDie?(dice.find(d=>d.id===activeCombat.shieldDie)?.value||0):0):0;return `<div class="combat-player"><h3>Fateweaver</h3><div class="combat-grid"><div class="combat-stat">HP: <b>${playerHP}/10</b></div><div class="combat-stat">Defensa: <b>${def}</b></div><div class="combat-stat">Ataque: <b>${atk}</b></div><div class="combat-stat">Dados disponibles: <b>${actionDice().length}</b></div></div><p class="small">Dados disponibles</p><div class="mini-dice">${miniDice()}</div><p class="small">${weaponLabel()} · espacios de dados</p><div class="gear-slots"><span class="gear-slot">${activeCombat?.attack[0]?(dice.find(d=>d.id===activeCombat.attack[0])?.value??''):'Dado'}</span><span class="gear-slot">${activeCombat?.attack[1]?(dice.find(d=>d.id===activeCombat.attack[1])?.value??''):'Dado'}</span></div><p class="small">Armadura ligera · 1 espacio</p><div class="gear-slots"><span class="gear-slot">${activeCombat?.defense[0]?(dice.find(d=>d.id===activeCombat.defense[0])?.value??''):'Dado'}</span></div>${weaponSetup==='daggerShield'?'<p class="small">Escudo · 1 espacio</p><div class="gear-slots"><span class="gear-slot">'+(activeCombat?.shieldDie??'Dado')+'</span></div>':''}</div>`}
- function openCombat(pos){const e=enemyFor(pos);if(!e||!e.active)return;combatModalTarget=pos;activeCombat={target:pos,attack:[],defense:[],shieldDie:null,weapon:weaponSetup};renderCombatModal()}
-window.__fw27UI=window.__fw27UI||{};window.__fw27UI.openCombat=openCombat;
-
+ function combatModesForGear(){
+  if(selectedGear==='daggers')return ['daggerMain','daggerOff'];
+  if(selectedGear==='daggerWand')return ['dagger','wand'];
+  if(selectedGear==='wandDagger')return ['wand','dagger'];
+  if(selectedGear==='wandShield')return ['wand'];
+  if(selectedGear==='daggerShield')return ['dagger'];
+  if(selectedGear==='staff')return ['staffMelee','staffMagic'];
+  if(selectedGear==='bow')return ['bow'];
+  if(selectedGear==='bastard')return ['bastard'];
+  return ['dagger'];
+ }
+ function combatModeLabel(mode){
+  return ({daggerMain:'Daga · mano principal',daggerOff:'Daga · mano secundaria',dagger:'Daga',wand:'Varita · daño mágico',staffMelee:'Bastón · ataque físico',staffMagic:'Bastón · daño mágico',bow:'Arco corto',bastard:'Espada bastarda'})[mode]||mode;
+ }
+ window.__fw27UI=window.__fw27UI||{};window.__fw27UI.combatModesForGear=combatModesForGear;window.__fw27UI.combatModeLabel=combatModeLabel;
+ function openCombat(pos){
+  const e=enemyFor(pos);if(!e||!e.active)return;
+  combatModalTarget=pos;
+  const modes=combatModesForGear();
+  activeCombat={target:pos,attacks:Object.fromEntries(modes.map(m=>[m,[]])),attack:[],defense:[],shieldDie:null,weapon:weaponSetup};
+  renderCombatModal();
+ }
+ window.__fw27UI=window.__fw27UI||{};window.__fw27UI.openCombat=openCombat;
  function renderCombatModal(){
   const pos=combatModalTarget,e=enemyFor(pos);if(!e){closeModal();return}
-  const mode=activeCombat.mode||((selectedGear==='bow')?'bow':(['wandShield','wandDagger'].includes(selectedGear))?'wand':selectedGear==='staff'?'staffMelee':selectedGear==='daggerWand'?'dagger':selectedGear==='daggers'?'daggerMain':selectedGear==='bastard'?'bastard':'dagger');
-  activeCombat.mode=mode;
-  const modes=selectedGear==='bow'?['bow']:(['wandShield','wandDagger'].includes(selectedGear))?['wand','dagger']:selectedGear==='staff'?['staffMelee','staffMagic']:selectedGear==='daggerWand'?['dagger','wand']:selectedGear==='daggers'?['daggerMain','daggerOff']:selectedGear==='bastard'?['bastard']:['dagger'];
-  const labels={bow:'Arco corto · físico',wand:'Varita · magia',staffMelee:'Bastón · cuerpo a cuerpo',staffMagic:'Bastón · magia',dagger:'Daga · cuerpo a cuerpo',daggerMain:'Daga · mano principal',daggerOff:'Daga · mano secundaria',bastard:'Espada bastarda'};
-  const maxSlots=(mode==='wand'||mode==='staffMagic'||mode==='bow'||mode==='staffMelee'||mode==='bastard')?2:2;
+  const modes=combatModesForGear();
+  activeCombat.attacks=activeCombat.attacks||Object.fromEntries(modes.map(m=>[m,[]]));
+  modes.forEach(m=>{if(!Array.isArray(activeCombat.attacks[m]))activeCombat.attacks[m]=[]});
+  activeCombat.attack=modes.flatMap(m=>activeCombat.attacks[m]);
   const used=[...activeCombat.attack,...activeCombat.defense,...(activeCombat.shieldDie?[activeCombat.shieldDie]:[])];
-  const unused=actionDice().filter(d=>!used.includes(d.id));
   const diceFace={1:'⚀',2:'⚁',3:'⚂',4:'⚃',5:'⚄',6:'⚅'};
-  const dieCard=d=>`<span class="combat-die ${d.color}">${diceFace[d.value]||d.value}<small>D${d.id}</small></span>`;
-  const slots=Array.from({length:maxSlots},(_,i)=>{const id=activeCombat.attack[i],d=id?dice.find(x=>x.id===id):null;return `<button type="button" class="combat-slot ${d?'filled':''}" data-attack-slot="${i}">${d?`${dieCard(d)}<small>Toca para retirar</small>`:'＋<small>Espacio libre</small>'}</button>`}).join('');
-  const atk=activeCombat.attack.map(id=>dice.find(d=>d.id===id)).filter(Boolean);
-  const rule=atk.length?configuredAttackRules(mode,[...activeCombat.attack]):null;
-  const attackValue=assignedValue(activeCombat.attack)+(rule?.bonus||0);
-  const physical=!(mode==='wand'||mode==='staffMagic');
-  const valid=rule?.ok&&(!physical||attackValue>e.defense)&&canUseConfiguredAttack(pos,mode);
-  const damage=rule?.ok?(physical?(valid?1:0):rule.damage):0;
-  const remain=Math.max(0,e.hp-damage);
-  const preview=atk.length?(rule?.ok?(physical?`Ataque previsto: ${attackValue} contra armadura ${e.defense}. `:`Daño mágico directo: ${damage}. `)+`Daño: ${damage} · HP enemigo después: ${remain}/${e.maxHP||e.hp}${remain===0?' · ¡Derrota!':''}`:rule.msg):'Asigna solo los dados que quieras utilizar. Los espacios vacíos no consumen dados.';
-  openModal(`<h2>Combate · Habitación ${pos}</h2>${enemyHtml(pos,e)}${playerHtml()}<div class="combat-summary"><p><b>Equipo:</b> ${weaponLabel()}</p><label>Modalidad <select id="ctxAttackMode">${modes.map(m=>`<option value="${m}" ${m===mode?'selected':''}>${labels[m]}</option>`).join('')}</select></label><p class="small">Selecciona dados voluntariamente. No tienes que llenar todos los espacios.</p><div class="combat-assignment"><b>Dados de ataque</b><div class="combat-slots">${slots}</div></div><label class="small" for="ctxAtkDie">Añadir un dado disponible</label><div class="combat-pick"><select id="ctxAtkDie"><option value="">Elegir dado</option>${unused.map(d=>`<option value="${d.id}">D${d.id} · ${d.color} · ${d.value}</option>`).join('')}</select><button id="ctxAddAtk" ${unused.length?'':'disabled'}>Colocar</button></div><p class="small" id="ctxAttackPreview">${preview}</p><details class="combat-extra"><summary>Defensa opcional</summary><p class="small">Puedes asignar un dado a la armadura ligera (máximo 5). Si no lo haces, no gastas ninguno.</p><div class="combat-pick"><select id="ctxDefDie"><option value="">Dado defensivo</option>${unused.filter(d=>d.value<=5).map(d=>`<option value="${d.id}">D${d.id} · ${d.color} · ${d.value}</option>`).join('')}</select><button id="ctxAddDef">Añadir defensa</button></div>${activeCombat.defense.length?`<button id="ctxRemoveDef" class="danger">Retirar defensa (${activeCombat.defense.map(id=>'D'+id).join(', ')})</button>`:''}</details>${['daggerShield','wandShield'].includes(selectedGear)?`<details class="combat-extra"><summary>Escudo opcional</summary><p class="small">Un dado de valor máximo 3.</p><div class="combat-pick"><select id="ctxShieldDie"><option value="">Dado de escudo</option>${unused.filter(d=>d.value<=3).map(d=>`<option value="${d.id}">D${d.id} · ${d.color} · ${d.value}</option>`).join('')}</select><button id="ctxAddShield">Añadir escudo</button></div>${activeCombat.shieldDie?`<button id="ctxRemoveShield" class="danger">Retirar escudo</button>`:''}</details>`:''}<p id="ctxCombatFeedback" class="small"></p><button class="primary" id="ctxResolve" ${valid?'':'disabled'}>Confirmar ataque · gastar ${used.length} dado(s)</button></div>`);
-  $('ctxAttackMode').onchange=()=>{activeCombat.mode=$('ctxAttackMode').value;activeCombat.attack=[];renderCombatModal()};
-  $('ctxAddAtk').onclick=()=>{const id=Number($('ctxAtkDie').value);if(!id||activeCombat.attack.length>=maxSlots||used.includes(id))return;const trial=[...activeCombat.attack,id],test=configuredAttackRules(mode,trial);if(!test.ok){$('ctxCombatFeedback').textContent=test.msg;return}activeCombat.attack.push(id);renderCombatModal()};
-  document.querySelectorAll('[data-attack-slot]').forEach(b=>b.onclick=()=>{const i=Number(b.dataset.attackSlot);if(activeCombat.attack[i]){activeCombat.attack.splice(i,1);renderCombatModal()}});
-  $('ctxAddDef').onclick=()=>{const id=Number($('ctxDefDie').value),d=dice.find(x=>x.id===id);if(!d||d.value>5||used.includes(id)||activeCombat.defense.length)return;activeCombat.defense.push(id);renderCombatModal()};
+  const dieCard=d=>'<span class="combat-die '+d.color+'">'+(diceFace[d.value]||d.value)+'<small>D'+d.id+'</small></span>';
+  let groups='';
+  modes.forEach(mode=>{
+   const ids=activeCombat.attacks[mode],rule=ids.length?configuredAttackRules(mode,ids):null;
+   let slots='';
+   for(let i=0;i<2;i++){const d=ids[i]?dice.find(x=>x.id===ids[i]):null;slots+='<button type="button" class="combat-slot '+(d?'filled':'')+'" data-attack-slot="'+mode+':'+i+'">'+(d?dieCard(d)+'<small>Toca para retirar</small>':'＋<small>Espacio libre</small>')+'</button>'}
+   const choices=actionDice().filter(d=>!used.includes(d.id));
+   const options=choices.map(d=>'<option value="'+d.id+'">D'+d.id+' · '+d.color+' · '+d.value+'</option>').join('');
+   const note=rule?(rule.ok?(rule.magic?'Daño mágico puro: '+rule.damage+'.':'Ataque asignado: '+(assignedValue(ids)+rule.bonus)+'.'):rule.msg):(ids.length?'':'Puedes dejar esta arma sin usar.');
+   groups+='<section class="combat-assignment" data-weapon-group="'+mode+'"><b>'+combatModeLabel(mode)+'</b><div class="combat-slots">'+slots+'</div><div class="combat-pick"><select id="ctxAtkDie-'+mode+'"><option value="">Elegir dado</option>'+options+'</select><button type="button" data-add-attack="'+mode+'" '+(choices.length&&ids.length<2?'':'disabled')+'>Añadir</button></div><p class="small">'+note+'</p></section>';
+  });
+  const allRules=modes.map(mode=>({mode:mode,ids:activeCombat.attacks[mode],rule:activeCombat.attacks[mode].length?configuredAttackRules(mode,activeCombat.attacks[mode]):null})).filter(x=>x.ids.length);
+  const invalid=allRules.find(x=>!x.rule.ok||!canUseConfiguredAttack(pos,x.mode));
+  const physical=allRules.filter(x=>!x.rule.magic);
+  const physicalAttack=physical.reduce((n,x)=>n+assignedValue(x.ids)+x.rule.bonus,0);
+  const physicalValid=physical.length>0&&physicalAttack>e.defense;
+  const physicalDamage=physical.length?Math.max(0,physicalAttack-e.defense):0;
+  const magicDamage=allRules.filter(x=>x.rule.magic).reduce((n,x)=>n+x.rule.damage,0);
+  const totalDamage=physicalDamage+magicDamage;
+  let preview='Asigna dados a una o varias armas.';
+  if(invalid)preview=invalid.rule.msg||'El enemigo está fuera del alcance.';
+  else if(allRules.length){
+   preview='Ataque físico combinado: '+physicalAttack+' − defensa '+e.defense+' = daño físico '+physicalDamage+'. Daño mágico puro: '+magicDamage+'. Daño total: '+totalDamage+'. HP restante: '+Math.max(0,e.hp-totalDamage)+'/'+(e.maxHP||e.hp)+'.';
+   if(physical.length&&!physicalValid)preview+=' El ataque físico no supera la defensa; solo se aplicará el daño mágico.';
+  }
+  const valid=allRules.length>0&&!invalid&&(!physical.length||physicalValid||magicDamage>0);
+  const defChoices=actionDice().filter(d=>!used.includes(d.id)&&d.value<=5);
+  const shieldChoices=actionDice().filter(d=>!used.includes(d.id)&&d.value<=3);
+  const defOptions=defChoices.map(d=>'<option value="'+d.id+'">D'+d.id+' · '+d.color+' · '+d.value+'</option>').join('');
+  const shieldOptions=shieldChoices.map(d=>'<option value="'+d.id+'">D'+d.id+' · '+d.color+' · '+d.value+'</option>').join('');
+  const defSection='<details class="combat-extra"><summary>Defensa opcional</summary><p class="small">Armadura ligera · un dado de valor máximo 5.</p><div class="combat-pick"><select id="ctxDefDie"><option value="">Dado defensivo</option>'+defOptions+'</select><button id="ctxAddDef" '+(defChoices.length&&!activeCombat.defense.length?'':'disabled')+'>Añadir defensa</button></div>'+(activeCombat.defense.length?'<button id="ctxRemoveDef" class="danger">Retirar defensa ('+activeCombat.defense.map(id=>'D'+id).join(', ')+')</button>':'')+'</details>';
+  const shieldSection=['daggerShield','wandShield'].includes(selectedGear)?'<details class="combat-extra"><summary>Escudo opcional</summary><p class="small">Un dado de valor máximo 3.</p><div class="combat-pick"><select id="ctxShieldDie"><option value="">Dado de escudo</option>'+shieldOptions+'</select><button id="ctxAddShield" '+(shieldChoices.length&&!activeCombat.shieldDie?'':'disabled')+'>Añadir escudo</button></div>'+(activeCombat.shieldDie?'<button id="ctxRemoveShield" class="danger">Retirar escudo</button>':'')+'</details>':'';
+  openModal('<h2>Combate · Habitación '+pos+'</h2>'+enemyHtml(pos,e)+playerHtml()+'<div class="combat-summary"><p><b>Equipo:</b> '+weaponLabel()+'</p><p class="small">Puedes usar varias armas en la misma ronda. Asigna dados por separado a cada arma; no puedes repetir dados.</p>'+groups+'<div class="combat-summary"><b>Resolución conjunta</b><p class="small" id="ctxAttackPreview">'+preview+'</p></div>'+defSection+shieldSection+'<p id="ctxCombatFeedback" class="small"></p><button class="primary" id="ctxResolve" '+(valid?'':'disabled')+'>Confirmar ataques · gastar '+used.length+' dado(s)</button></div>');
+  document.querySelectorAll('[data-add-attack]').forEach(b=>b.onclick=()=>{
+   const mode=b.dataset.addAttack,sel=$('ctxAtkDie-'+mode),id=Number(sel?.value);
+   const currentUsed=[...modes.flatMap(m=>activeCombat.attacks[m]),...activeCombat.defense,...(activeCombat.shieldDie?[activeCombat.shieldDie]:[])];
+   if(!id||activeCombat.attacks[mode].length>=2||currentUsed.includes(id))return;
+   const trial=[...activeCombat.attacks[mode],id],test=configuredAttackRules(mode,trial);
+   // Wand/staff magic require exactly two blue dice, but allow the first blue die to be staged.
+   const partialMagicPair=(mode==='wand'||mode==='staffMagic')&&trial.length===1&&dice.find(d=>d.id===id)?.color==='blue';
+   if(!test.ok&&!partialMagicPair){$('ctxCombatFeedback').textContent=test.msg;return}
+   activeCombat.attacks[mode].push(id);renderCombatModal();
+  });
+  document.querySelectorAll('[data-attack-slot]').forEach(b=>b.onclick=()=>{
+   const [mode,index]=b.dataset.attackSlot.split(':'),i=Number(index);
+   if(activeCombat.attacks[mode]?.[i]){activeCombat.attacks[mode].splice(i,1);renderCombatModal()}
+  });
+  $('ctxAddDef').onclick=()=>{const id=Number($('ctxDefDie').value),d=dice.find(x=>x.id===id),currentUsed=[...modes.flatMap(m=>activeCombat.attacks[m]),...activeCombat.defense,...(activeCombat.shieldDie?[activeCombat.shieldDie]:[])];if(!d||d.value>5||currentUsed.includes(id)||activeCombat.defense.length)return;activeCombat.defense.push(id);renderCombatModal()};
   if($('ctxRemoveDef'))$('ctxRemoveDef').onclick=()=>{activeCombat.defense=[];renderCombatModal()};
-  if($('ctxAddShield'))$('ctxAddShield').onclick=()=>{const id=Number($('ctxShieldDie').value),d=dice.find(x=>x.id===id);if(!d||d.value>3||used.includes(id)||activeCombat.shieldDie)return;activeCombat.shieldDie=id;renderCombatModal()};
+  if($('ctxAddShield'))$('ctxAddShield').onclick=()=>{const id=Number($('ctxShieldDie').value),d=dice.find(x=>x.id===id),currentUsed=[...modes.flatMap(m=>activeCombat.attacks[m]),...activeCombat.defense,...(activeCombat.shieldDie?[activeCombat.shieldDie]:[])];if(!d||d.value>3||currentUsed.includes(id)||activeCombat.shieldDie)return;activeCombat.shieldDie=id;renderCombatModal()};
   if($('ctxRemoveShield'))$('ctxRemoveShield').onclick=()=>{activeCombat.shieldDie=null;renderCombatModal()};
-  $('ctxResolve').onclick=()=>{const result=resolveConfiguredCombat(pos,mode,[...activeCombat.attack],[...activeCombat.defense],activeCombat.shieldDie);if(!result.ok){$('ctxCombatFeedback').textContent=result.msg;return}if(e.defeated||e.hp<=0){closeModal();combatModalTarget=null}else{closeModal();addLog('El enemigo sobrevive: se espera el aviso de fin de turno y la elección del siguiente turno.')}}
+  $('ctxResolve').onclick=()=>{const result=resolveConfiguredCombat(pos,activeCombat.attacks,[...activeCombat.defense],activeCombat.shieldDie);if(!result.ok){$('ctxCombatFeedback').textContent=result.msg;return}if(e.defeated||e.hp<=0){closeModal();combatModalTarget=null}else{closeModal();addLog('El enemigo sobrevive: se espera el aviso de fin de turno y la elección del siguiente turno.')}};
  }
  function openTrap(){
   const pos=currentPos,c=cells[pos];
   if(pendingTrap!==pos||c?.trapDone)return;
   const avail=actionDice();
   if(!c.trapAttempted){
-   openModal(`<h2>¡Trampa! · Habitación ${pos}</h2><p>Dardos venenosos. Elige un dado para intentar evitarlos: valor 4+; un dado verde obtiene +1. Fallar causa 2 de daño.</p><div class="fw-trap-note">Selecciona una ficha de dado. Los dados se muestran por color y valor.</div><div class="fw-die-picker" id="fwTrapAvoidPicker">${avail.map(d=>`<button type="button" class="mini-die ${d.color}" data-trap-avoid="${d.id}" title="Dado ${d.id} · ${d.color} · ${d.value}" aria-label="Dado ${d.id}, ${d.color}, valor ${d.value}">${d.value}</button>`).join('')||'<span class="small">No hay dados disponibles para intentar evitar la trampa.</span>'}</div>`);
+   openModal(`<h2>¡Trampa! · Habitación ${pos}</h2><p>Dardos venenosos. Elige un dado para intentar evitarlos: valor 4+; un dado verde obtiene +1. Fallar causa 3 de daño.</p><div class="fw-trap-note">Selecciona una ficha de dado. Los dados se muestran por color y valor.</div><div class="fw-die-picker" id="fwTrapAvoidPicker">${avail.map(d=>`<button type="button" class="mini-die ${d.color}" data-trap-avoid="${d.id}" title="Dado ${d.id} · ${d.color} · ${d.value}" aria-label="Dado ${d.id}, ${d.color}, valor ${d.value}">${d.value}</button>`).join('')||'<span class="small">No hay dados disponibles para intentar evitar la trampa.</span>'}</div>`);
    content.querySelectorAll('[data-trap-avoid]').forEach(b=>b.onclick=()=>{
     const d=actionDice().find(x=>x.id===Number(b.dataset.trapAvoid));
-    if(!d||!consumeDie(d.id))return;
+    if(!d)return;saveUndoState();if(!consumeDie(d.id))return;
     c.trapAttempted=true;
     const ok=d.value+(d.color==='green'?1:0)>=4;
     c.trapAvoided=ok;
-    if(!ok)playerHP=Math.max(0,playerHP-2);
-    addLog(`Trampa: dado ${d.id} (${d.color}, valor ${d.value}${d.color==='green'?' +1':''}); ${ok?'evitada':'fallida, -2 HP'}. HP ${playerHP}/10.`);
+    if(!ok)playerHP=Math.max(0,playerHP-3);
+    addLog(`Trampa: dado ${d.id} (${d.color}, valor ${d.value}${d.color==='green'?' +1':''}); ${ok?'evitada':'fallida, -3 HP'}. HP ${playerHP}/10.`);
     renderActions();openTrap();draw();
    });
    return;
   }
   const green=avail.filter(d=>d.color==='green'&&d.value>=4);
-  openModal(`<h2>${c.trapAvoided?'¡Trampa superada!':'Trampa · Habitación '+pos}</h2><p>${c.trapAvoided?'Has evitado los Dardos Venenosos.':'No has conseguido evitar los Dardos Venenosos y has recibido 2 puntos de daño.'}</p><p>Puedes desactivarla con un dado verde de valor 4+ o continuar.</p><div class="fw-die-picker" id="fwTrapDisarmPicker">${green.map(d=>`<button type="button" class="mini-die green" data-trap-disarm="${d.id}" title="Dado ${d.id} · verde · ${d.value}" aria-label="Dado verde ${d.value}">${d.value}</button>`).join('')||'<span class="small">No tienes dados verdes de valor 4+ disponibles.</span>'}</div><button class="primary" id="ctxContinueTrap">Continuar</button>`);
+  openModal(`<h2>${c.trapAvoided?'¡Trampa superada!':'Trampa · Habitación '+pos}</h2><p>${c.trapAvoided?'Has evitado los Dardos Venenosos.':'No has conseguido evitar los Dardos Venenosos y has recibido 3 puntos de daño.'}</p><p>Puedes desactivarla con un dado verde de valor 4+ o continuar.</p><div class="fw-die-picker" id="fwTrapDisarmPicker">${green.map(d=>`<button type="button" class="mini-die green" data-trap-disarm="${d.id}" title="Dado ${d.id} · verde · ${d.value}" aria-label="Dado verde ${d.value}">${d.value}</button>`).join('')||'<span class="small">No tienes dados verdes de valor 4+ disponibles.</span>'}</div><button class="primary" id="ctxContinueTrap">Continuar</button>`);
   content.querySelectorAll('[data-trap-disarm]').forEach(b=>b.onclick=()=>{
    const d=actionDice().find(x=>x.id===Number(b.dataset.trapDisarm));
-   if(!d||d.color!=='green'||d.value<4||!consumeDie(d.id))return;
+   if(!d||d.color!=='green'||d.value<4)return;saveUndoState();if(!consumeDie(d.id))return;
    c.trapDone=true;pendingTrap=null;combatLock=!!liveEnemyAt(currentPos);addLog('Trampa desactivada con un dado verde 4+; habitación liberada.');closeModal();renderActions();draw();
   });
   if($('ctxContinueTrap'))$('ctxContinueTrap').onclick=()=>{
-   c.trapDone=true;pendingTrap=null;combatLock=!!liveEnemyAt(currentPos);addLog('Se abandona la trampa sin desactivarla; habitación liberada.');closeModal();renderActions();draw();
+   saveUndoState();pendingTrap=null;combatLock=!!liveEnemyAt(currentPos);addLog('La trampa no se desactiva y volverá a activarse al entrar de nuevo.');closeModal();renderActions();draw();
   };
  }
 window.__fw27UI=window.__fw27UI||{};window.__fw27UI.openTrap=openTrap;
@@ -995,7 +1107,7 @@ window.__fw27UI=window.__fw27UI||{};window.__fw27UI.openTrap=openTrap;
       if(!movementPoints)selectedMoveDie=null;
       const e=enemyFor(pos);
       if(e&&!e.defeated){e.active=true;combatLock=true;movementPoints=0;addLog(`Entrada en sala ${pos}: enemigo presente; movimiento bloqueado.`)}
-      else if(cells[pos].roomKind==='trap'&&!cells[pos].trapDone){pendingTrap=pos;combatLock=true;addLog(`Entrada en sala ${pos}: trampa activada; movimiento bloqueado.`)}
+      else if(cells[pos].roomKind==='trap'&&!cells[pos].trapDone){cells[pos].trapAttempted=false;cells[pos].trapAvoided=false;pendingTrap=pos;combatLock=true;addLog(`Entrada en sala ${pos}: trampa activada; movimiento bloqueado.`)}
     }
     draw();renderActions();return;
   }
@@ -1101,43 +1213,50 @@ function pathDistance(from,to,max){
  const q=[[from,0]],seen=new Set([from]);while(q.length){const [p,d]=q.shift();if(p===to)return d;if(d>=max)continue;for(const n of neighbors(p)){if(!revealed.has(n.pos)||seen.has(n.pos)||!connectedTo(p,n.pos,cells[n.pos].rotation))continue;seen.add(n.pos);q.push([n.pos,d+1])}}return Infinity;
 }
 function canUseConfiguredAttack(pos,mode){
- if(['melee','dagger','daggerMain','daggerOff','bastard','staffMelee'].includes(mode))return pos===currentPos;
- const range=selectedGear==='bow'?1:selectedGear==='wandShield'||selectedGear==='daggerWand'?2:selectedGear==='staff'?1:0;
- if(!range)return false;const dist=pathDistance(currentPos,pos,range);if(dist>range)return false;
+ if(['melee','dagger','daggerMain','daggerOff','dagger','bastard','staffMelee'].includes(mode))return pos===currentPos;
+ const range=mode==='wand'?2:(mode==='staffMagic'||mode==='bow')?1:0;
+ if(!range)return false;
+ const dist=pathDistance(currentPos,pos,range);
+ if(dist>range)return false;
  if(mode==='bow'&&dist!==1)return false;
  return true;
 }
 function configuredAttackRules(mode,ids){
- const ds=ids.map(id=>dice.find(d=>d.id===id)).filter(Boolean);if(!ds.length)return {ok:false,msg:'Asigna al menos un dado de ataque.'};
- if(mode==='wand'||mode==='staffMagic'){if(ds.length>2||ds.some(d=>d.color!=='blue'))return {ok:false,msg:'La magia requiere hasta dos dados azules.'};return {ok:true,damage:ds.length,bonus:0,magic:true}}
+ const ds=ids.map(id=>dice.find(d=>d.id===id)).filter(Boolean);
+ if(!ds.length)return {ok:false,msg:'Asigna al menos un dado de ataque.'};
+ if(mode==='wand'){if(ds.length!==2||ds.some(d=>d.color!=='blue'))return {ok:false,msg:'La varita requiere exactamente dos dados azules.'};return {ok:true,damage:1,bonus:0,magic:true}}
+ if(mode==='staffMagic'){if(ds.length!==2||ds.some(d=>d.color!=='blue'))return {ok:false,msg:'El bastón requiere exactamente dos dados azules para su ataque mágico.'};return {ok:true,damage:2,bonus:0,magic:true}}
  if(mode==='bow'){if(ds.length>2||assignedValue(ids)>8)return {ok:false,msg:'El arco admite hasta dos dados y suma máxima 8.'};return {ok:true,damage:1,bonus:ds.filter(d=>d.color==='green').length,magic:false}}
  if(mode==='staffMelee'){if(ds.length>2||assignedValue(ids)>8)return {ok:false,msg:'El bastón admite hasta dos dados y suma máxima 8.'};return {ok:true,damage:1,bonus:ds.filter(d=>d.color==='red').length,magic:false}}
- if(mode==='dagger'||mode==='daggerMain'||mode==='daggerOff'){if(ds.length>2||ds.some(d=>d.value>4)||assignedValue(ids)>4)return {ok:false,msg:'La daga admite hasta dos dados, cada uno de valor máximo 4 y suma máxima 4.'};return {ok:true,damage:1,bonus:ds.filter(d=>d.color==='red').length,magic:false}}
+ if(['dagger','daggerMain','daggerOff'].includes(mode)){if(ds.length>2||ds.some(d=>d.value>4)||assignedValue(ids)>4)return {ok:false,msg:'Cada daga admite hasta dos dados, cada uno de valor máximo 4 y suma máxima 4.'};return {ok:true,damage:1,bonus:ds.filter(d=>d.color==='red').length,magic:false}}
  if(mode==='bastard'){if(ds.length>2||assignedValue(ids)>8)return {ok:false,msg:'La espada bastarda admite hasta dos dados y suma máxima 8.'};return {ok:true,damage:1,bonus:ds.filter(d=>d.color==='red').length,magic:false}}
  return {ok:false,msg:'Modalidad de ataque no válida.'};
 }
-function resolveConfiguredCombat(pos,mode,atkIds,defIds,shieldId){
+function resolveConfiguredCombat(pos,attacks,defIds,shieldId){
  const enemy=liveEnemyAt(pos);if(!enemy)return {ok:false,msg:'No hay enemigo válido.'};
- if(!canUseConfiguredAttack(pos,mode))return {ok:false,msg:'El enemigo no está dentro del alcance o no existe un camino válido.'};
- const rule=configuredAttackRules(mode,atkIds);if(!rule.ok)return rule;
- const used=[...atkIds,...defIds,...(shieldId?[shieldId]:[])];if(new Set(used).size!==used.length||used.some(id=>!actionDice().some(d=>d.id===id)))return {ok:false,msg:'Un dado está repetido o ya no está disponible.'};
+ const modes=window.__fw27UI?.combatModesForGear?.()||[];
+ const entries=modes.map(mode=>({mode:mode,ids:Array.isArray(attacks?.[mode])?attacks[mode]:[]})).filter(x=>x.ids.length);
+ if(!entries.length)return {ok:false,msg:'Asigna dados al menos a un arma.'};
+ for(const entry of entries){const rule=configuredAttackRules(entry.mode,entry.ids);if(!rule.ok)return rule;if(!canUseConfiguredAttack(pos,entry.mode))return {ok:false,msg:'El enemigo no está dentro del alcance o no existe un camino válido para '+combatModeLabel(entry.mode)+'.'};entry.rule=rule}
+ const atkIds=entries.flatMap(x=>x.ids),used=[...atkIds,...defIds,...(shieldId?[shieldId]:[])];
+ if(new Set(used).size!==used.length||used.some(id=>!actionDice().some(d=>d.id===id)))return {ok:false,msg:'Un dado está repetido o ya no está disponible.'};
  if(defIds.length>1||defIds.some(id=>(dice.find(d=>d.id===id)?.value||99)>5))return {ok:false,msg:'La armadura ligera admite un dado de valor máximo 5.'};
  if(shieldId&&((dice.find(d=>d.id===shieldId)?.value||99)>3||!['daggerShield','wandShield'].includes(selectedGear)))return {ok:false,msg:'El escudo admite un dado de valor máximo 3.'};
- const total=assignedValue(atkIds),attack=total+rule.bonus;
- if(!rule.magic&&attack<=enemy.defense)return {ok:false,msg:`Ataque ${attack}: no supera la armadura ${enemy.defense}.`};
- used.forEach(consumeDie);
- const damage=rule.magic?rule.damage:1;enemy.hp-=damage;
- let msg=`${mode}: ${rule.magic?'daño mágico directo '+damage:'ataque '+attack+'; daño '+damage}.`;
- if(enemy.hp<=0){enemy.hp=0;enemy.defeated=true;enemy.active=false;if(pos===currentPos){combatLock=false;pendingTrap=null}activeCombat=null;msg+=' Enemigo derrotado.';logAction(msg);draw();renderActions();return {ok:true,msg}}
+ const physical=entries.filter(x=>!x.rule.magic),physicalAttack=physical.reduce((n,x)=>n+assignedValue(x.ids)+x.rule.bonus,0);
+ const magicDamage=entries.filter(x=>x.rule.magic).reduce((n,x)=>n+x.rule.damage,0);
+ if(physical.length&&physicalAttack<=enemy.defense&&magicDamage===0)return {ok:false,msg:'Ataque físico combinado '+physicalAttack+': no supera la armadura '+enemy.defense+'.'};
+ const physicalDamage=physical.length?Math.max(0,physicalAttack-enemy.defense):0,damage=physicalDamage+magicDamage;
  const maxDie=Math.max(...atkIds.map(id=>dice.find(d=>d.id===id)?.value||0));
- const counter=rule.magic?enemy.counterMagic+maxDie:enemy.counterMelee+maxDie;
- const armor=(defIds.length?assignedValue(defIds):0)+(shieldId?(dice.find(d=>d.id===shieldId)?.value||0):0);
- const hit=Math.max(0,counter-armor);playerHP=Math.max(0,playerHP-hit);
- if(rule.magic&&!neighbors(pos).some(n=>n.pos===currentPos&&connectedTo(pos,currentPos,cells[pos].rotation)))msg+=' El enemigo no tiene línea de visión y no contraataca.';
- else msg+=` Contraataque ${counter}; defensa ${armor}; recibes ${hit} de daño.`;
+ saveUndoState();used.forEach(consumeDie);enemy.hp=Math.max(0,enemy.hp-damage);
+ const summary=entries.map(x=>x.mode+': '+(x.rule.magic?'daño mágico puro '+x.rule.damage:'ataque físico asignado '+(assignedValue(x.ids)+x.rule.bonus))).join('; ');
+ let msg=summary+'. Daño físico: '+physicalDamage+'; daño mágico puro: '+magicDamage+'; daño total: '+damage+'.';
+ if(enemy.hp<=0){enemy.hp=0;enemy.defeated=true;enemy.active=false;if(pos===currentPos){combatLock=false;pendingTrap=null}activeCombat=null;msg+=' Enemigo derrotado.';logAction(msg);draw();renderActions();return {ok:true,msg}}
+ const magicOnly=physical.length===0,counter=(magicOnly?enemy.counterMagic:enemy.counterMelee)+maxDie,armor=(defIds.length?assignedValue(defIds):0)+(shieldId?(dice.find(d=>d.id===shieldId)?.value||0):0),hit=Math.max(0,counter-armor);
+ playerHP=Math.max(0,playerHP-hit);
+ if(magicOnly&&!neighbors(pos).some(n=>n.pos===currentPos&&connectedTo(pos,currentPos,cells[pos].rotation)))msg+=' El enemigo no tiene línea de visión y no contraataca.';
+ else msg+=' Contraataque '+counter+'; defensa '+armor+'; recibes '+hit+' de daño.';
  activeCombat=null;logAction(msg);renderActions();draw();return {ok:true,msg};
 }
-
 
 
 // ===== Colocación visible y confirmación de movimiento =====
@@ -1197,7 +1316,12 @@ confirmReveal=function(){
   document.querySelectorAll('.tile')[pos-1]?.scrollIntoView({behavior:'smooth',block:'center',inline:'center'});
   return;
  }
+ const wasMovementPlacement=movementPlacement,pos=selected;
  confirmRevealBeforeV17();
+ if(wasMovementPlacement&&pos!==null&&currentPos===pos&&revealed.has(pos)){
+  movementPlacement=false;
+  renderActions();
+ }
 };
 const resolveTrapBeforeV17=resolveTrap;
 resolveTrap=function(){
@@ -1319,7 +1443,7 @@ renderActions=function(){
    const content=$('ctxContent');
    if($('ctxModal')?.classList.contains('open')&&content){
     const h=content.querySelector('h2');if(h)h.textContent=c.trapAvoided?`¡Trampa superada! · Habitación ${pos}`:`Trampa no superada · Habitación ${pos}`;
-    const ps=content.querySelectorAll('p');if(ps.length)ps[0].textContent=c.trapAvoided?'Has evitado los Dardos Venenosos. Ahora puedes intentar desactivar la trampa con un dado verde de valor 4+ o continuar tu exploración.':'No has conseguido evitar los Dardos Venenosos y has recibido 2 puntos de daño. Ahora puedes intentar desactivar la trampa con un dado verde de valor 4+ o continuar.';
+    const ps=content.querySelectorAll('p');if(ps.length)ps[0].textContent=c.trapAvoided?'Has evitado los Dardos Venenosos. Ahora puedes intentar desactivar la trampa con un dado verde de valor 4+ o continuar tu exploración.':'No has conseguido evitar los Dardos Venenosos y has recibido 3 puntos de daño. Ahora puedes intentar desactivar la trampa con un dado verde de valor 4+ o continuar.';
    }
    renderActions();refreshRail();
   },0);
@@ -1344,7 +1468,7 @@ renderActions=function(){
   else if(cells[destination]?.roomKind==='trap'&&!cells[destination].trapDone){pendingTrap=destination;combatLock=true;cells[destination].trapAttempted=false;cells[destination].trapAvoided=false;movementPoints=0;selectedMoveDie=null;}
   else{combatLock=false;pendingTrap=null;movementPoints=remainingMovement;selectedMoveDie=remainingMoveDie;}
   logAction(`Portal: teletransporte desde habitación ${from} hasta habitación ${destination}. ${enemy?'El enemigo se activa al llegar. ':''}${pendingTrap===destination?'La trampa se activa al entrar.':''}`);
-  closeModal();draw();renderSelection();renderActions();refreshRail();
+  window.__fw27UI.closeModal();draw();renderSelection();renderActions();refreshRail();
  }
  function showPortalDestinationPickerV20(){
   const destinations=[...revealed].filter(p=>p!==currentPos).sort((a,b)=>a-b);
@@ -1358,13 +1482,14 @@ renderActions=function(){
    portalStyle.textContent=`#board .tile.portal-valid-target{outline:4px solid #35a9ff!important;outline-offset:-4px;box-shadow:inset 0 0 0 999px #168bdf35,0 0 14px #35a9ff!important;cursor:pointer!important;position:relative;z-index:2}#board .tile.portal-picked-target{outline:5px solid #f5d76e!important;outline-offset:-5px;box-shadow:inset 0 0 0 999px #dcae3b55,0 0 18px #f5d76e!important}`;
    document.head.appendChild(portalStyle);
   }
-  openModal(`<h2>Portal de Teletransporte</h2><p>Las habitaciones iluminadas en azul son destinos posibles. Selecciona una para ver la confirmación.</p><div id="portalDestinations" class="portal-destinations">${destinations.map(p=>`<button type="button" data-dest="${p}">Habitación ${p}${cells[p]?.roomKind==='enemy'?' · Enemigo':cells[p]?.roomKind==='trap'?' · Trampa':''}</button>`).join('')}</div><p id="portalSelectedText">Elige tu destino en la lista o directamente en la mazmorra.</p><button id="portalConfirm" class="primary" disabled>Selecciona un destino</button>`);
+  window.__fw27UI.openModal(`<h2>Portal de Teletransporte</h2><p>Las habitaciones iluminadas en azul son destinos posibles. Selecciona una para ver la confirmación.</p><div id="portalDestinations" class="portal-destinations">${destinations.map(p=>`<button type="button" data-dest="${p}">Habitación ${p}${cells[p]?.roomKind==='enemy'?' · Enemigo':cells[p]?.roomKind==='trap'?' · Trampa':''}</button>`).join('')}</div><p id="portalSelectedText">Elige tu destino en la lista o directamente en la mazmorra.</p><div class="actions"><button id="portalConfirm" class="primary" disabled>Selecciona un destino</button><button id="portalReselect" disabled>Elegir otro destino</button></div>`);
   let destination=null;
-  const chooseDestination=p=>{if(!destinations.includes(p))return;destination=p;boardTiles.forEach(t=>t.classList.remove('portal-picked-target'));const tile=tileFor(p);tile?.classList.add('portal-picked-target');tile?.scrollIntoView({behavior:'smooth',block:'center',inline:'center'});$('portalSelectedText').textContent=`Has elegido la habitación ${p}. ¿Quieres teletransportarte allí?`;const btn=$('portalConfirm');btn.disabled=false;btn.textContent=`Confirmar traslado a habitación ${p}`;document.querySelectorAll('[data-dest]').forEach(b=>b.classList.toggle('selected',Number(b.dataset.dest)===p));};
+  const chooseDestination=p=>{if(!destinations.includes(p))return;destination=p;boardTiles.forEach(t=>t.classList.remove('portal-picked-target'));const tile=tileFor(p);tile?.classList.add('portal-picked-target');tile?.scrollIntoView({behavior:'smooth',block:'center',inline:'center'});$('portalSelectedText').textContent=`Has elegido la habitación ${p}. ¿Quieres teletransportarte allí?`;const btn=$('portalConfirm');btn.disabled=false;btn.textContent=`Confirmar traslado a habitación ${p}`;const again=$('portalReselect');if(again)again.disabled=false;document.querySelectorAll('[data-dest]').forEach(b=>b.classList.toggle('selected',Number(b.dataset.dest)===p));};
   window.__fw20PortalSelectDestination=chooseDestination;
   document.querySelectorAll('[data-dest]').forEach(b=>b.onclick=()=>chooseDestination(Number(b.dataset.dest)));
   boardTiles.forEach(tile=>{const p=Number(tile.querySelector('.num')?.textContent);if(destinations.includes(p))tile.addEventListener('click',ev=>{ev.preventDefault();ev.stopImmediatePropagation();chooseDestination(p);},{capture:true,once:true});});
   $('portalConfirm').onclick=()=>{if(destination===null||!revealed.has(destination))return;const p=destination;finishPortalTeleportV20(p);};
+  $('portalReselect').onclick=()=>{destination=null;boardTiles.forEach(t=>t.classList.remove('portal-picked-target'));$('portalSelectedText').textContent='Elige otra habitación. Todavía no te has teletransportado.';$('portalConfirm').disabled=true;$('portalConfirm').textContent='Selecciona un destino';$('portalReselect').disabled=true;document.querySelectorAll('[data-dest]').forEach(b=>b.classList.remove('selected'));};
  }
  interactRoom=function(){
   if(interactionBusyV20)return;
@@ -1372,19 +1497,19 @@ renderActions=function(){
   const d=dice.find(x=>x.id===Number(sel.value));if(!d||!actionDice().some(x=>x.id===d.id))return;
   if(type==='Fuente de Curación'){
    if(playerHP>=maxHealth){openModal(`<h2>Fuente de Curación</h2><p>Tu salud ya está completa (${playerHP}/${maxHealth}). No necesitas utilizar la fuente ni gastar un dado.</p><button class="primary" id="healClose">Entendido</button>`);$('healClose').onclick=closeModal;return;}
-   const before=playerHP,after=maxHealth,restored=after-before;
-   openModal(`<h2>Fuente de Curación</h2><p>Salud actual: <strong>${before}/${maxHealth}</strong></p><p>Al gastar D${d.id} (${d.color}, valor ${d.value}), recuperarás toda tu salud:</p><div class="heal-preview"><span>${before}/${maxHealth}</span><span aria-hidden="true">→</span><strong>${after}/${maxHealth}</strong></div><p>Recuperarás ${restored} puntos de salud. ¿Confirmas?</p><button class="primary" id="healConfirm">Confirmar curación · gastar D${d.id}</button><button id="healCancel">Cancelar</button>`);
-   $('healConfirm').onclick=()=>{if(!consumeDie(d.id))return;playerHP=maxHealth;cells[currentPos].interactionDone=true;logAction(`Fuente de Curación: D${d.id} consumido. ¡Curación completa! Salud ${playerHP}/${maxHealth}.`);closeModal();renderActions();refreshRail();};$('healCancel').onclick=closeModal;return;
+   const before=playerHP,after=Math.min(maxHealth,before+2),restored=after-before;
+   openModal(`<h2>Fuente de Curación</h2><p>Salud actual: <strong>${before}/${maxHealth}</strong></p><p>Al gastar D${d.id} (${d.color}, valor ${d.value}), recuperarás hasta 2 HP:</p><div class="heal-preview"><span>${before}/${maxHealth}</span><span aria-hidden="true">→</span><strong>${after}/${maxHealth}</strong></div><p>Recuperarás ${restored} puntos de salud. ¿Confirmas?</p><button class="primary" id="healConfirm">Confirmar curación · gastar D${d.id}</button><button id="healCancel">Cancelar</button>`);
+   $('healConfirm').onclick=()=>{saveUndoState();if(!consumeDie(d.id))return;playerHP=after;logAction(`Fuente de Curación: D${d.id} consumido. ¡Curación completa! Salud ${playerHP}/${maxHealth}.`);closeModal();renderActions();refreshRail();};$('healCancel').onclick=closeModal;return;
   }
   if(type==='Portal de Teletransporte'){
-   if(interactionBusyV20||cells[currentPos].interactionDone)return;
+   if(interactionBusyV20)return;
    interactionBusyV20=true;
-   if(!consumeDie(d.id)){interactionBusyV20=false;return;}
-   cells[currentPos].interactionDone=true;teleportMode=true;
+   saveUndoState();if(!consumeDie(d.id)){interactionBusyV20=false;return;}
+   teleportMode=true;
    logAction(`Portal activado en habitación ${currentPos}: D${d.id} consumido. Selecciona un destino azul.`);
    interactionBusyV20=false;showPortalDestinationPickerV20();renderActions();refreshRail();return;
   }
-  const oldInteract=interactRoomLegacyV20;if(oldInteract)oldInteract();
+  saveUndoState();const oldInteract=interactRoomLegacyV20;if(oldInteract)oldInteract();
  };
  // End-turn shortcut availability and initial preparation state.
  const originalRenderSelectionV18=renderSelection;renderSelection=function(){originalRenderSelectionV18();refreshRail();$('quickEnd').disabled=dicePhase!=='actions'||!canEndTurn()};
@@ -1409,60 +1534,86 @@ renderActions=function(){
 
  // Catálogo fijo: las cantidades y puertas respetan la distribución acordada.
  const catalogV21=[
-  [1,['N','E'],'trap'],[2,['S','E'],'enemy'],[3,['S','E'],'interaction'],
-  [4,['E','W','S'],'trap'],[5,['E','W','S'],'interaction'],[6,['E','W','S'],'enemy'],
-  [7,['E','W','S'],'interaction'],[8,['E','W','S'],'enemy'],[9,['N','S','W'],'interaction'],
-  [10,['N','S','W'],'trap'],[11,['N','S','W'],'enemy'],[12,['N','S','W'],'interaction'],
-  [13,['N','S','W'],'interaction'],[14,['N','E','S','W'],'enemy'],[15,['N','E','S','W'],'trap'],
-  [16,['N','E','S','W'],'interaction'],[17,['N','E','S','W'],'enemy'],[18,['N','E','S','W'],'interaction'],
-  [19,['N','E','S','W'],'trap'],[20,['N','E','S','W'],'enemy']
+  {id:1,name:'Cámara de los Dardos',doors:['S','E'],kind:'trap',trap:'Dardos',interaction:'Desactivar trampa'},
+  {id:2,name:'Cámara de Recuperación',doors:['S','E'],kind:'interaction',interaction:'Buscar'},
+  {id:3,name:'Vestíbulo del Guardián Errante',doors:['S','W'],kind:'enemy',interaction:'Buscar'},
+  {id:4,name:'Cámara de los Portales',doors:['N','E','W'],kind:'interaction',interaction:'Teletransportación'},
+  {id:5,name:'Cámara de la Llama Azul',doors:['N','E','W'],kind:'trap',trap:'Bola de fuego',interaction:'Desactivar trampa'},
+  {id:6,name:'Cruce del Acechador',doors:['S','N','E'],kind:'enemy',interaction:'Buscar'},
+  {id:7,name:'Cámara del Derrumbe',doors:['N','E','S','W'],kind:'trap',trap:'Derrumbe',interaction:'Desactivar trampa'},
+  {id:8,name:'Fuente de la Vida',doors:['N','E','W'],kind:'interaction',interaction:'Fuente de Curación'},
+  {id:9,name:'Sala del Vigía',doors:['N','E','W'],kind:'enemy',interaction:'Buscar'},
+  {id:10,name:'Cámara de las Púas',doors:['S','N','E'],kind:'trap',trap:'Foso de púas',interaction:'Desactivar trampa'},
+  {id:11,name:'Observatorio del Porvenir',doors:['S','W'],kind:'interaction',interaction:'Previsión Lejana'},
+  {id:12,name:'Cámara del Cazador',doors:['N','E','S','W'],kind:'enemy',interaction:'Buscar'},
+  {id:13,name:'Sala del Destino Inestable',doors:['N','E','W'],kind:'trap',trap:'Inestabilidad del destino',interaction:'Desactivar trampa'},
+  {id:14,name:'Cruce de la Sombra',doors:['S','N','E'],kind:'enemy',interaction:'Buscar'},
+  {id:15,name:'Cámara de la Roca Rodante',doors:['N','E','S','W'],kind:'trap',trap:'Roca rodante',interaction:'Desactivar trampa'},
+  {id:16,name:'Cámara de la Muerte Súbita',doors:['S','W'],kind:'interaction',interaction:'Destino Mortal'},
+  {id:17,name:'Altar del Intercambio Vital',doors:['N','E','S','W'],kind:'interaction',interaction:'Convertidor de destino'},
+  {id:18,name:'Cámara del Devorador',doors:['N','E','S','W'],kind:'enemy',interaction:'Buscar'},
+  {id:19,name:'Forja del Destino',doors:['N','E','W'],kind:'interaction',interaction:'Forzar destino'},
+  {id:20,name:'Santuario del Retorno',doors:['N','E','S','W'],kind:'interaction',interaction:'Revertir el destino'}
  ];
- const interactionsV21=['Buscar','Fuente de Curación','Portal de Teletransporte'];
+ const enemyNamesV21=['Esqueleto Guerrero','Esqueleto Arquero','Esqueleto Hechicero','Esqueleto Guardián','Necrófago','Espectro','Esqueleto Lancero','Banshee','Brujo Corrupto'];
+ let enemyPileV21=[];
+ window.__fwDrawEnemyV21=()=>enemyPileV21.length?enemyPileV21.pop():shuffle(enemyNamesV21)[0];
  makeDeck=function(){
-  const normals=catalogV21.map(([roomNo,doors,kind])=>({
-   type:'STANDARD',roomNo,name:`Sala ${roomNo}`,label:`S${roomNo}`,doors:[...doors],roomKind:kind,
-   interaction:kind==='trap'?null:interactionsV21[Math.floor(Math.random()*interactionsV21.length)],
-   trap:kind==='trap'?'Dardos Venenosos':null,enemy:kind==='enemy'?'Esqueleto guerrero':null
-  }));
-  const chosen=shuffle(normals).slice(0,12);
+  const chosen=shuffle(catalogV21).slice(0,13).map(room=>({type:'STANDARD',roomNo:room.id,name:room.name,label:String(room.id),doors:[...room.doors],roomKind:room.kind,interaction:room.interaction,trap:room.trap||null,enemy:room.kind==='enemy'?'enemy':null}));
+  enemyPileV21=shuffle([...enemyNamesV21]);
   const judge={type:'JUDGE',name:'Cámara del Juez',label:'JUEZ',doors:['N','E','S','W'],roomKind:'judge'};
   const obj1={type:'OBJECTIVE',objectiveId:1,name:'Sala del Objetivo I',label:'OBJ I',doors:['N','E','S','W'],roomKind:'objective'};
-  const obj2={type:'OBJECTIVE',objectiveId:2,name:'Sala del Objetivo II',label:'OBJ II',doors:['N','E','W'],roomKind:'objective'};
-  const obj3={type:'OBJECTIVE',objectiveId:3,name:'Sala del Objetivo III',label:'OBJ III',doors:['N','S','E'],roomKind:'objective'};
-  const p1=shuffle([...chosen.slice(0,4),obj1,judge]);
-  const p2=shuffle([...chosen.slice(4,8),obj2]);
-  const p3=shuffle([...chosen.slice(8,12),obj3]);
-  const arranged=[...p1,...p2,...p3];
+  const obj2={type:'OBJECTIVE',objectiveId:2,name:'Sala del Objetivo II',label:'OBJ II',doors:['N','S','E'],roomKind:'objective'};
+  const arranged=[...shuffle([...chosen.slice(0,3),judge]),...shuffle([...chosen.slice(3,8),obj1]),...shuffle([...chosen.slice(8,13),obj2])];
   cells={};spiral.forEach((pos,i)=>cells[pos]={...arranged[i],pos,rotation:0});
-  startPos=spiral.find(pos=>cells[pos].type==='JUDGE');
-  return chosen;
+  startPos=spiral.find(pos=>cells[pos].type==='JUDGE');return chosen;
  };
 
  let gameTurn=1,gameEnded=false,enemyStrength=0,activeObjective=1,carriedRelic=null,seals=0;
- let objectives={1:{status:'active',room:null},2:{status:'locked',room:null},3:{status:'locked',room:null}};
+ let objectives={1:{status:'active',room:null},2:{status:'locked',room:null}};
  const activationTurns=[3,7,12,15,18],movementTurns=[4,9,13,16,19,20],strengthTurns={6:1,11:2,17:3};
+ const enemyArchetypes={
+  'Esqueleto Guerrero':{hp:1,defense:5,counterMelee:2,counterRange:1,counterMagic:1,movement:2,range:0,rangeType:'melee'},
+  'Esqueleto Arquero':{hp:1,defense:4,counterMelee:1,counterRange:2,counterMagic:1,movement:3,range:2,rangeType:'distance'},
+  'Esqueleto Hechicero':{hp:1,defense:4,counterMelee:1,counterRange:1,counterMagic:2,movement:2,range:3,rangeType:'magic'},
+  'Esqueleto Guardián':{hp:1,defense:6,counterMelee:2,counterRange:1,counterMagic:1,movement:2,range:0,rangeType:'melee'},
+  'Necrófago':{hp:1,defense:5,counterMelee:2,counterRange:1,counterMagic:2,movement:2,range:0,rangeType:'melee'},
+  'Espectro':{hp:1,defense:4,counterMelee:2,counterRange:2,counterMagic:2,movement:4,range:2,rangeType:'magic'},
+  'Esqueleto Lancero':{hp:1,defense:4,counterMelee:2,counterRange:2,counterMagic:1,movement:2,range:1,rangeType:'distance'},
+  'Banshee':{hp:1,defense:5,counterMelee:1,counterRange:2,counterMagic:2,movement:4,range:3,rangeType:'distance'},
+  'Brujo Corrupto':{hp:1,defense:4,counterMelee:1,counterRange:1,counterMagic:3,movement:2,range:2,rangeType:'magic'}
+ };
  const deadlines={1:7,2:13,3:20};
  function setObjectiveRooms(){
   Object.keys(cells).forEach(p=>{const c=cells[p];if(c.objectiveId)objectives[c.objectiveId].room=Number(p)});
  }
  function resetObjectiveState(){
   gameTurn=1;gameEnded=false;enemyStrength=0;activeObjective=1;carriedRelic=null;seals=0;
-  objectives={1:{status:'active',room:null},2:{status:'locked',room:null},3:{status:'locked',room:null}};
+  objectives={1:{status:'active',room:null},2:{status:'locked',room:null}};
   setObjectiveRooms();Object.values(cells).forEach(c=>{c.interactionDone=false;c.trapDone=false;c.trapAttempted=false;c.trapAvoided=false;});setEnemyStrength();refreshObjectiveUI();
  }
  function setEnemyStrength(){
   Object.values(enemyState||{}).forEach(e=>{if(!e)return;e.baseDefense=e.baseDefense??4;e.baseCounterMelee=e.baseCounterMelee??2;e.baseCounterRange=e.baseCounterRange??1;e.baseCounterMagic=e.baseCounterMagic??1;e.defense=e.baseDefense+enemyStrength;e.counterMelee=e.baseCounterMelee+enemyStrength;e.counterRange=e.baseCounterRange+enemyStrength;e.counterMagic=e.baseCounterMagic+enemyStrength;});
  }
  resetActionState=function(){baseResetActionStateV21();Object.values(enemyState||{}).forEach(e=>{if(e){e.baseDefense=4;e.baseCounterMelee=2;e.count=1;e.defense=4+enemyStrength;e.counterMelee=2+enemyStrength;}});};
- function objectiveStageForTurn(t){return t<=7?1:t<=13?2:3}
- function objectiveLabel(id){return `Objetivo ${['I','II','III'][id-1]}`}
+ const saveUndoBaseV21=saveUndoState;
+ saveUndoState=function(){saveUndoBaseV21();const snap=undoStack[undoStack.length-1];if(snap)snap.objectiveStateV21={gameTurn,gameEnded,enemyStrength,activeObjective,carriedRelic,seals,objectives:JSON.parse(JSON.stringify(objectives))};};
+ const undoBaseV21=undoLastAction;
+ undoLastAction=function(){
+  if(selected!==null){undoBaseV21();return;}
+  const snap=undoStack[undoStack.length-1],extra=snap?.objectiveStateV21;
+  undoBaseV21();
+  if(extra){gameTurn=extra.gameTurn;gameEnded=extra.gameEnded;enemyStrength=extra.enemyStrength;activeObjective=extra.activeObjective;carriedRelic=extra.carriedRelic;seals=extra.seals;objectives=JSON.parse(JSON.stringify(extra.objectives));setEnemyStrength();refreshObjectiveUI();draw();renderActions();}
+ };
+ function objectiveStageForTurn(t){return t<=7?1:2}
+ function objectiveLabel(id){return `Objetivo ${['I','II'][id-1]||id}`}
  function refreshObjectiveUI(){
   let panel=$('objectivePanelV21');
   if(!panel){panel=document.createElement('section');panel.className='panel';panel.id='objectivePanelV21';const side=document.querySelector('.side');const character=$('characterPanel');if(side&&character)side.insertBefore(panel,character.nextSibling);else side?.prepend(panel);}
-  const eventLabel=t=>activationTurns.includes(t)?'Aparición':movementTurns.includes(t)?'Movimiento enemigo':strengthTurns[t]?`Fuerza +${strengthTurns[t]}`:'—';
+  const eventLabel=t=>activationTurns.includes(t)?'Generación':movementTurns.includes(t)?'Activación':strengthTurns[t]?`Fuerza +${strengthTurns[t]}`:'—';
   const spaces=Array.from({length:20},(_,i)=>{const t=i+1,stage=objectiveStageForTurn(t),current=t===gameTurn,done=t<gameTurn;return `<div class="track-space ${current?'current':''} ${done?'done':''}" title="Turno ${t}: ${eventLabel(t)}"><b>${t}</b><small>${eventLabel(t)==='—'?'·':eventLabel(t)}</small></div>`}).join('');
   const status=id=>({active:'En curso',locked:'Bloqueado',carried:'Reliquia en tu poder',sealed:'Sello colocado',failed:'Fallido'}[objectives[id].status]);
-  const rows=[1,2,3].map(id=>`<div class="objective-row ${activeObjective===id?'active':''}"><span><b>${objectiveLabel(id)}</b><small>${status(id)}${objectives[id].room?` · Sala ${objectives[id].room}`:''}</small></span><strong>${objectives[id].status==='sealed'?'✦':' '}</strong></div>`).join('');
+  const rows=[1,2].map(id=>`<div class="objective-row ${activeObjective===id?'active':''}"><span><b>${objectiveLabel(id)}</b><small>${status(id)}${objectives[id].room?` · Sala ${objectives[id].room}`:''}</small></span><strong>${objectives[id].status==='sealed'?'✦':' '}</strong></div>`).join('');
   const currentStatus=objectives[activeObjective]?.status||'locked';
   const relicRecovered=currentStatus==='carried'||currentStatus==='sealed';
   const relicDelivered=currentStatus==='sealed';
@@ -1474,7 +1625,7 @@ renderActions=function(){
      ?'Este objetivo ha fracasado; consulta el registro de exploración.'
      :'Recupera la reliquia y regresa a colocarla en el sello del Juez.';
   const checklist=`<div class="current-objective-v25"><h3>OBJETIVO ACTUAL · ${objectiveLabel(activeObjective)}</h3><p>${objectiveInstruction}</p><div class="objective-check ${relicRecovered?'done':''}"><strong>${relicRecovered?'✓':'○'}</strong><span>Recuperar la reliquia</span></div><div class="objective-check ${relicDelivered?'done':''}"><strong>${relicDelivered?'✓':'○'}</strong><span>Entregarla en el sello del Juez</span></div></div>`;
-  panel.innerHTML=`<h2>Presagios y objetivos</h2><div class="stat"><span>Turno de la expedición</span><strong>${gameEnded?'Finalizado':`${gameTurn} / 20`}</strong></div><div class="stat"><span>Fuerza vigente</span><strong>+${enemyStrength}</strong></div><div class="stat"><span>Sellos colocados</span><strong>${seals} / 3</strong></div>${checklist}<div class="objective-list">${rows}</div><div class="turn-track-v21">${spaces}</div><p class="small">Aparición: turnos 3, 7, 12, 15 y 18. Movimiento enemigo: 4, 9, 13, 16, 19 y 20. Fortalecimiento: 6, 11 y 17.</p><p class="small">Los eventos se resuelven al comenzar el turno, antes de lanzar los dados. El objetivo activo debe sellarse antes de terminar su tramo.</p>`;
+  panel.innerHTML=`<h2>Presagios y objetivos</h2><div class="stat"><span>Turno de la expedición</span><strong>${gameEnded?'Finalizado':`${gameTurn} / 20`}</strong></div><div class="stat"><span>Fuerza vigente</span><strong>+${enemyStrength}</strong></div><div class="stat"><span>Sellos colocados</span><strong>${seals} / 2</strong></div>${checklist}<div class="objective-list">${rows}</div><div class="turn-track-v21">${spaces}</div><p class="small">Aparición: turnos 3, 7, 12, 15 y 18. Activación: 4, 9, 13, 16, 19 y 20. Fortalecimiento: 6, 11 y 17.</p><p class="small">Los eventos se resuelven al comenzar el turno, antes de lanzar los dados. El objetivo activo debe sellarse antes de terminar su tramo.</p>`;
  }
  const style=document.createElement('style');style.textContent=`
  #objectivePanelV21{order:-1}.turn-track-v21{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin:12px 0}.track-space{border:1px solid #46536b;background:#151d2c;border-radius:7px;padding:5px 2px;text-align:center;min-width:0}.track-space b{display:block;font-size:13px}.track-space small{display:block;font-size:8px;line-height:1.1;color:#aab5c8;min-height:17px;overflow-wrap:anywhere}.track-space.current{border:2px solid #e5bd70;background:#554327}.track-space.done{opacity:.55;background:#243d32}.objective-list{display:grid;gap:5px;margin:10px 0}.objective-row{display:flex;justify-content:space-between;align-items:center;border:1px solid #3a465d;border-radius:8px;padding:7px 9px}.objective-row span{display:flex;flex-direction:column}.objective-row small{font-size:11px;color:#aab5c8}.objective-row.active{border-color:#e5bd70;background:#5b472a55}.objective-row strong{color:#e5bd70}.current-objective-v25{border:1px solid #b58b48;background:#3c3020;border-radius:9px;padding:10px;margin:10px 0}.current-objective-v25 h3{margin:0 0 7px;color:#f2d18a;font-size:13px;letter-spacing:.04em}.current-objective-v25 p{margin:0 0 9px;font-size:13px;line-height:1.4}.objective-check{display:flex;align-items:center;gap:8px;padding:5px 0;font-size:13px}.objective-check strong{width:19px;height:19px;display:grid;place-items:center;border:1px solid #8792a5;border-radius:50%;font-size:12px}.objective-check.done strong{color:#a7e0b4;border-color:#70bb85;background:#244a34}.objective-check.done span{color:#b9d9c1}@media(max-width:520px){.track-space small{font-size:7px}}
@@ -1491,14 +1642,17 @@ renderActions=function(){
   const sel=$('interactDie');const d=sel&&dice.find(x=>x.id===Number(sel.value));if(!d||!actionDice().some(x=>x.id===d.id))return;
   if(type.startsWith('Recoger reliquia')){
    const id=cells[currentPos].objectiveId;if(id!==activeObjective||objectives[id].status!=='active'||carriedRelic)return;
-   if(!consumeDie(d.id))return;carriedRelic=id;objectives[id].status='carried';cells[currentPos].interactionDone=true;
+   saveUndoState();if(!consumeDie(d.id))return;carriedRelic=id;objectives[id].status='carried';cells[currentPos].interactionDone=true;
    logAction(`${objectiveLabel(id)}: reliquia recogida en la sala ${currentPos}. D${d.id} consumido. Regresa a la Cámara del Juez y gasta otro dado para colocar el sello.`);
    renderActions();draw();refreshObjectiveUI();if(typeof refreshRail==='function')refreshRail();return;
   }
   if(type.startsWith('Entregar reliquia')){
    const id=carriedRelic;if(!id||id!==activeObjective||objectives[id].status!=='carried')return;
-   if(!consumeDie(d.id))return;objectives[id].status='sealed';carriedRelic=null;seals++;logAction(`${objectiveLabel(id)} completado: reliquia entregada al Juez. D${d.id} consumido; sello ${seals}/3 colocado.`);
-   renderActions();draw();refreshObjectiveUI();if(typeof refreshRail==='function')refreshRail();return;
+   saveUndoState();if(!consumeDie(d.id))return;objectives[id].status='sealed';carriedRelic=null;seals++;logAction(`${objectiveLabel(id)} completado: reliquia entregada al Juez. D${d.id} consumido; sello ${seals}/3 colocado.`);
+   renderActions();draw();refreshObjectiveUI();if(typeof refreshRail==='function')refreshRail();
+   window.__fw27UI?.openModal?.('<h2>¡Has fortalecido el sello!</h2><p>Has colocado la reliquia en su lugar y has fortalecido el sello. Un nuevo hilo de tu destino comienza a revelarse. ¡Estás un paso más cerca de superar tu destino!</p><button type="button" class="primary" id="fwObjectiveSuccessClose">Continuar</button>');
+   document.getElementById('fwObjectiveSuccessClose')?.addEventListener('click',()=>window.__fw27UI?.closeModal?.());
+   return;
   }
   baseInteractRoomV21();
  };
@@ -1508,48 +1662,75 @@ renderActions=function(){
   if(from===to)return [from];const q=[[from]],seen=new Set([from]);while(q.length){const path=q.shift(),p=path[path.length-1];for(const n of neighbors(p)){const next=n.pos;if(seen.has(next)||!revealed.has(next))continue;if(!connectedTo(p,next,cells[p].rotation))continue;const np=[...path,next];if(next===to)return np;seen.add(next);q.push(np);}}return null;
  }
  function spawnEnemyAt(pos,source){
-  if(!cells[pos])return;let e=enemyState[pos];
-  if(!e||e.defeated){e={hp:1,maxHP:1,active:true,defeated:false,baseDefense:4,baseCounterMelee:2,defense:4+enemyStrength,counterMelee:2+enemyStrength,counterRange:1+enemyStrength,counterMagic:1+enemyStrength,movement:2,count:1,kind:'Esqueleto errante'};enemyState[pos]=e;}
-  else{e.defeated=false;e.active=true;e.count=(e.count||1)+1;e.hp++;e.maxHP=(e.maxHP||1)+1;e.baseDefense=e.baseDefense??4;e.baseCounterMelee=e.baseCounterMelee??2;e.baseCounterRange=e.baseCounterRange??1;e.baseCounterMagic=e.baseCounterMagic??1;e.defense=e.baseDefense+enemyStrength;e.counterMelee=e.baseCounterMelee+enemyStrength;e.counterRange=e.baseCounterRange+enemyStrength;e.counterMagic=e.baseCounterMagic+enemyStrength;}
-  e.active=true;e.kind=e.count>1?'Grupo de esqueletos':'Esqueleto errante';
-  logAction(`Aparición: ${source} · ${e.kind} en la habitación ${pos} (${e.hp} PV de grupo).`);
+  if(!cells[pos])return;const kind=window.__fwDrawEnemyV21?.()||'Esqueleto Guerrero';const d=enemyArchetypes[kind]||enemyArchetypes['Esqueleto Guerrero'];let e=enemyState[pos];
+  if(!e||e.defeated){e={...d,hp:d.hp,maxHP:d.hp,baseDefense:d.defense,baseCounterMelee:d.counterMelee,baseCounterRange:d.counterRange,baseCounterMagic:d.counterMagic,defense:d.defense+enemyStrength,counterMelee:d.counterMelee+enemyStrength,counterRange:d.counterRange+enemyStrength,counterMagic:d.counterMagic+enemyStrength,active:true,defeated:false,movement:d.movement,range:d.range,rangeType:d.rangeType,count:1,kind};enemyState[pos]=e;}
+  else{e.count=(e.count||1)+1;e.hp+=d.hp;e.maxHP=(e.maxHP||1)+d.hp;e.active=true;e.defeated=false;}
+  logAction(`Aparición: ${source} · ${kind} en la habitación ${pos}.`);
  }
- function nearestEnemyRoom(){
-  const candidates=Object.keys(enemyState).map(Number).filter(p=>p!==startPos&&liveEnemyAt(p));
-  if(!candidates.length)return currentPos;
-  return candidates.map(p=>{const path=shortestPath(p,currentPos);const dist=path?path.length-1:Math.abs(coords[p][0]-coords[currentPos][0])+Math.abs(coords[p][1]-coords[currentPos][1])+20;return {p,dist}}).sort((a,b)=>a.dist-b.dist)[0].p;
+ function distanceLineOfSight(from,to){
+  const a=coords[from],b=coords[to];if(!a||!b)return Infinity;if(a[0]!==b[0]&&a[1]!==b[1])return Infinity;
+  const dr=Math.sign(b[0]-a[0]),dc=Math.sign(b[1]-a[1]);let p=from,steps=0;
+  while(p!==to){const [rr,cc]=coords[p],nr=rr+dr,nc=cc+dc;const next=Object.keys(coords).map(Number).find(k=>coords[k][0]===nr&&coords[k][1]===nc);if(!next||!revealed.has(next)||!connectedTo(p,next,cells[p].rotation))return Infinity;p=next;steps++;}
+  return steps;
+ }
+ function enemyAttackFrom(pos,e){
+  if(pos===currentPos)return {type:'melee',damage:e.counterMelee||1};
+  if(e.rangeType==='distance'){const d=distanceLineOfSight(pos,currentPos);if(d>0&&d<=(e.range||0))return {type:'distance',damage:e.counterRange||1};}
+  if(e.rangeType==='magic'){const path=shortestPath(pos,currentPos),d=path?path.length-1:Infinity;if(d>0&&d<=(e.range||0))return {type:'magic',damage:e.counterMagic||1};}
+  return null;
  }
  function doEnemyMovement(){
-  const entries=Object.keys(enemyState).map(Number).filter(p=>{const e=liveEnemyAt(p);return e&&e.active;});let attacks=[],processed=new Set();
-  entries.forEach(pos=>{
-   if(processed.has(pos))return;const e=liveEnemyAt(pos);if(!e)return;processed.add(pos);
-   if(pos===currentPos){const dmg=(e.counterMelee||2)*(e.count||1);playerHP=Math.max(0,playerHP-dmg);attacks.push(`Enemigo(s) en tu habitación ${pos}: ataque sorpresa de ${dmg} daño. Ignora toda tu defensa.`);return;}
-   const path=shortestPath(pos,currentPos);if(!path||path.length<2)return;
-   const speed=e.movement||2;let destination=pos,steps=0;
-   for(let i=1;i<path.length&&steps<speed;i++){destination=path[i];steps++;if(destination===currentPos)break;}
-   if(destination!==pos){delete enemyState[pos];if(enemyState[destination]&&!enemyState[destination].defeated){const other=enemyState[destination];other.hp+=e.hp;other.maxHP+=e.maxHP||e.hp;other.count=(other.count||1)+(e.count||1);other.kind='Grupo de esqueletos';other.active=true;}else enemyState[destination]=e;processed.add(destination);logAction(`${e.kind||'Enemigo'}: se mueve ${steps} habitación(es), de ${pos} a ${destination}, siguiendo la ruta más corta.`);}
-   if(destination===currentPos){const now=liveEnemyAt(destination);if(now){const dmg=(now.counterMelee||2)*(now.count||1);playerHP=Math.max(0,playerHP-dmg);attacks.push(`${now.kind||'Enemigo'} alcanza tu habitación ${destination}: ataque sorpresa de ${dmg} daño. Ignora toda tu defensa.`);}}
+  const entries=Object.keys(enemyState).map(Number).filter(p=>!!liveEnemyAt(p)),processed=new Set(),attacks=[];
+  entries.forEach(origin=>{
+   if(processed.has(origin))return;let pos=origin,e=liveEnemyAt(pos);if(!e)return;processed.add(origin);e.active=true;
+   let attack=enemyAttackFrom(pos,e),steps=0;
+   if(!attack){const path=shortestPath(pos,currentPos);if(!path||path.length<2)return;const speed=Math.max(0,Number(e.movement)||0);
+    for(let i=1;i<path.length&&steps<speed;i++){const next=path[i];if(enemyState[next]&&!enemyState[next].defeated)break;delete enemyState[pos];pos=next;enemyState[pos]=e;processed.add(pos);steps++;attack=enemyAttackFrom(pos,e);if(attack)break;}
+   }
+   if(steps)logAction(`${e.kind||'Enemigo'}: avanza ${steps} habitación(es) hacia el jugador, de ${origin} a ${pos}.`);
+   if(attack){const damage=Math.max(0,Number(attack.damage)||0);playerHP=Math.max(0,playerHP-damage);attacks.push(`${e.kind||'Enemigo'} ejecuta una emboscada ${attack.type==='melee'?'cuerpo a cuerpo':attack.type==='distance'?'a distancia':'mágica'}: ${damage} de daño. Ignora completamente la armadura; no hay defensa.`);}
   });
-  attacks.forEach(x=>logAction(x));if(attacks.length)logAction(`Salud actual: ${playerHP}/${maxHealth}.`);
+  attacks.forEach(logAction);if(attacks.length)logAction(`Salud actual: ${playerHP}/${maxHealth}. Los ataques de emboscada no permiten defensa.`);
   draw();renderActions();if(typeof refreshRail==='function')refreshRail();
  }
+ let __fwTurnStartSummary=null;
  function resolveTurnStartEvents(t){
-  if(strengthTurns[t]){enemyStrength=strengthTurns[t];setEnemyStrength();logAction(`Presagio del turno ${t}: la fuerza enemiga aumenta a +${enemyStrength}. Este nivel sustituye al anterior y afecta defensa y contraataque de todos los enemigos.`);}
-  if(activationTurns.includes(t)){
-   const nearest=nearestEnemyRoom();spawnEnemyAt(startPos,'Cámara del Juez');spawnEnemyAt(nearest,'habitación con el enemigo más cercano al Fateweaver');
-  }
-  if(movementTurns.includes(t))doEnemyMovement();
+  const previousLogAction=logAction,events=[];
+  logAction=function(message){events.push(String(message));previousLogAction(message);};
+  try{
+   if(strengthTurns[t]){enemyStrength=strengthTurns[t];setEnemyStrength();logAction(`Presagio del turno ${t}: la fuerza enemiga aumenta a +${enemyStrength}. Este nivel sustituye al anterior y afecta defensa y contraataque de todos los enemigos.`);}
+   if(activationTurns.includes(t)){
+    spawnEnemyAt(startPos,'Cámara del Juez');
+   }
+   if(movementTurns.includes(t))doEnemyMovement();
+  }finally{logAction=previousLogAction;}
+  __fwTurnStartSummary={turn:t,events};
   refreshObjectiveUI();
  }
+ function showTurnStartSummary(){
+  const summary=__fwTurnStartSummary;__fwTurnStartSummary=null;
+  const modalId='fwTurnStartSummary';
+  document.getElementById(modalId)?.remove();
+  const backdrop=document.createElement('div');backdrop.id=modalId;
+  backdrop.style.cssText='position:fixed;inset:0;z-index:320;background:#05080de8;display:flex;align-items:center;justify-content:center;padding:16px;';
+  const card=document.createElement('section');
+  card.style.cssText='width:min(100%,440px);max-height:88vh;overflow:auto;background:#1a2030;border:1px solid #92774c;border-radius:16px;padding:20px;box-shadow:0 20px 70px #000c;color:#edf1f8;';
+  const heading=document.createElement('h2');heading.textContent=`Comienza el turno ${summary?.turn??gameTurn}`;heading.style.cssText='margin:0 0 12px;color:#f5e5c5;font-size:23px;';
+  const intro=document.createElement('p');intro.textContent='Esto es lo que sucede al comenzar este turno:';intro.style.cssText='color:#c2ccdc;font-size:14px;margin:0 0 12px;';
+  const list=document.createElement('ul');list.style.cssText='padding-left:20px;margin:0 0 16px;color:#e2e8f0;font-size:14px;line-height:1.55;';
+  const events=summary?.events||[];
+  if(events.length){events.forEach(message=>{const item=document.createElement('li');item.textContent=message;item.style.marginBottom='8px';list.appendChild(item);});}
+  else{const item=document.createElement('li');item.textContent='No hay presagios ni movimientos especiales en este turno. Puedes comenzar a jugar.';list.appendChild(item);}
+  const button=document.createElement('button');button.className='primary';button.textContent='Continuar';button.style.cssText='width:100%;margin-top:4px;';
+  button.addEventListener('click',()=>backdrop.remove());
+  card.append(heading,intro,list,button);backdrop.appendChild(card);document.body.appendChild(backdrop);
+ }
  function objectiveDeadline(t){
-  const id=t===7?1:t===13?2:t===20?3:null;if(!id)return;
-  const o=objectives[id];if(o.status!=='sealed'){
-   o.status='failed';if(carriedRelic===id)carriedRelic=null;
-   const room=o.room;if(room&&cells[room])cells[room].interactionDone=true;
-   logAction(`${objectiveLabel(id)} fracasado al finalizar el turno ${t}: no se colocó el sello. La reliquia y su interacción desaparecen.`);
-  }else logAction(`${objectiveLabel(id)} confirmado: el sello permanece colocado.`);
-  if(id<3){activeObjective=id+1;objectives[id+1].status='active';logAction(`${objectiveLabel(id+1)} queda activo para el siguiente tramo.`);}
-  else{gameEnded=true;logAction(`Expedición de 20 turnos finalizada. Sellos obtenidos: ${seals}/3.`);}
+  const id=t===7?1:t===20?2:null;if(!id)return;const o=objectives[id];if(!o)return;
+  if(o.status!=='sealed'){o.status='failed';if(carriedRelic===id)carriedRelic=null;const room=o.room;if(room&&cells[room])cells[room].interactionDone=true;logAction(`${objectiveLabel(id)} fracasado al finalizar el turno ${t}: no se colocó el sello. La reliquia y su interacción desaparecen.`);}
+  else logAction(`${objectiveLabel(id)} confirmado: el sello permanece colocado.`);
+  if(id===1){activeObjective=2;objectives[2].status='active';logAction('Objetivo II queda activo para el tramo final.');}
+  else{gameEnded=true;logAction(`Expedición de 20 turnos finalizada. Sellos obtenidos: ${seals}/2.`);}
   refreshObjectiveUI();draw();renderActions();
  }
  function advanceGameTurn(){
@@ -1560,13 +1741,16 @@ renderActions=function(){
  }
  function finishTurnV21(){
   if(gameEnded||!window.fateweaverCanEndTurn()){window.__fwSkipEndTurnConfirm=false;return;}
+  saveUndoState();
   if(!window.__fwSkipEndTurnConfirm&&!window.confirm(`¿Terminar el turno ${gameTurn}? Los dados que no hayas utilizado se pierden.`))return;
   window.__fwSkipEndTurnConfirm=false;
   const remain=actionDice().length;logAction(`Turno ${gameTurn} terminado. Dados sin utilizar: ${remain}.`);
   movementPoints=0;selectedMoveDie=null;activeCombat=null;spentDice=new Set();combatLock=!!liveEnemyAt(currentPos);
   advanceGameTurn();if(gameEnded){renderActions();return;}
   initDice();renderActions();updateTurnGuide();refreshObjectiveUI();
+  showTurnStartSummary();
  }
+ window.__fwForceEndTurnV21=()=>{window.__fwSkipEndTurnConfirm=true;finishTurnV21();};
  // Replace both end-turn controls consistently, including the compact floating control.
  document.addEventListener('click',function(ev){const id=ev.target?.id;if(id==='quickEnd'||id==='endTurn'){ev.preventDefault();ev.stopImmediatePropagation();finishTurnV21();}},true);
  // The in-panel button may be rebuilt on each action render; its click is intercepted above.
@@ -1665,7 +1849,7 @@ renderActions=function(){
  .tile.room-interaction-available{border-color:#e8bd62!important;outline:3px solid #e8bd62!important;outline-offset:2px;animation:fwRoomGoldPulse 1s ease-in-out infinite alternate;box-shadow:0 0 10px #e8bd6299!important}
  @keyframes fwRoomGoldPulse{from{filter:brightness(1);box-shadow:0 0 3px #e8bd6266}to{filter:brightness(1.28);box-shadow:0 0 18px #e8bd62}}
  .fw-choice{display:flex;align-items:flex-start;gap:10px;width:100%;text-align:left;padding:12px;border:1px solid #53627b;border-radius:11px;background:#222d40;color:var(--ink);margin:7px 0}
- .fw-choice.selected{border:2px solid #e5bd70;background:#4a3c2755}
+ .fw-choice.selected{border:3px solid #f5d76e!important;background:#66502b!important;box-shadow:0 0 0 3px #f5d76e55,0 0 16px #f5d76e99!important;filter:brightness(1.18)}
  .fw-choice small{display:block;color:var(--muted);margin-top:4px;line-height:1.4}
  .fw-die-picker{display:flex;gap:6px;flex-wrap:wrap;padding:8px;margin:7px 0;background:#111827;border:1px solid #53627b;border-radius:9px}
  .fw-die-picker button{min-width:54px;padding:8px 5px;border-radius:8px}
@@ -1789,14 +1973,14 @@ renderActions=function(){
  completeModalMove=function(pos,dieId){
   if(roomModalTarget!==pos)return;
   if(!movementPoints){
-   if(!dieId)return;const d=dice.find(x=>x.id===Number(dieId));if(!d||!actionDice().some(x=>x.id===d.id)||!consumeDie(d.id))return;
+   if(!dieId)return;const d=dice.find(x=>x.id===Number(dieId));if(!d||!actionDice().some(x=>x.id===d.id))return;saveUndoState();window.__fwUndoAlreadySaved=true;if(!consumeDie(d.id)){window.__fwUndoAlreadySaved=false;return;}
    movementPoints=d.color==='green'?2:1;selectedMoveDie=d.id;
    if(typeof logAction==='function')logAction(`Movimiento preparado: dado ${d.id} (${d.color}, valor ${d.value}); ${movementPoints} punto(s).`);
   }
   closeRoomModal();
   if(revealed.has(pos)){
    if(!canMoveTo(pos)||movementPoints<=0)return;
-   const before=currentPos;originalMoveMeeple(pos);
+   const before=currentPos;window.__fwUndoAlreadySaved=true;try{originalMoveMeeple(pos)}finally{window.__fwUndoAlreadySaved=false;}
    if(currentPos!==before){
     // originalMoveMeeple performs the transition, spends exactly one movement point,
     // and already activates enemies/traps through the base movement rules.
@@ -1887,13 +2071,17 @@ renderActions=function(){
 
  // Dice-exhaustion suggestion only appears after both action dice and pending movement points are gone.
  function maybeShowExhaustedPrompt(){
-  if(!characterReady||dicePhase!=='actions'||actionDice().length!==0||movementPoints>0||movementPlacement||selected!==null||pendingTrap!==null||foresightMode||teleportMode||rewardModalOpen)return;
+  if(!characterReady||dicePhase!=='actions'||actionDice().length!==0||movementPlacement||selected!==null||pendingTrap!==null||foresightMode||teleportMode||rewardModalOpen)return;
   if(exhaustedPromptShown)return;
   if($('ctxModal')?.classList.contains('open'))return;
   exhaustedPromptShown=true;
-  openSystemModal(`<h2>Se acabaron tus dados</h2><p>Ya no tienes dados ni puntos de movimiento disponibles para realizar acciones. Puedes terminar el turno y preparar los dados del siguiente.</p><div class="actions"><button class="primary" id="fwExhaustedEnd">Terminar turno</button><button id="fwExhaustedClose">Cerrar</button></div>`);
+  const movementNote=movementPoints>0
+   ? `Todavía conservas ${movementPoints} punto(s) de movimiento del dado utilizado. Puedes gastarlos para seguir moviéndote o terminar el turno ahora.`
+   : 'Ya no tienes dados ni puntos de movimiento disponibles para realizar acciones. Puedes terminar el turno y preparar los dados del siguiente.';
+  openSystemModal(`<h2>Se acabaron tus dados</h2><p>No tienes dados disponibles. ${movementNote}</p><div class="actions"><button class="primary" id="fwExhaustedEnd">Terminar turno</button><button id="fwExhaustedClose">Continuar</button></div>`);
   $('fwExhaustedEnd').onclick=()=>triggerEndTurn();$('fwExhaustedClose').onclick=closeSystemModal;
  }
+ window.__fwMaybeShowExhaustedPrompt=maybeShowExhaustedPrompt;
  const oldRenderActions=renderActions;
  renderActions=function(){oldRenderActions();refreshProgressionUI();setTimeout(maybeShowExhaustedPrompt,30)};
  const oldInitDice=initDice;initDice=function(){exhaustedPromptShown=false;oldInitDice()};
@@ -1911,16 +2099,23 @@ renderActions=function(){
    if(defenseSlot&&activeCombat.defense.length){$('ctxRemoveDef')?.click();return}
    if(shieldSlot&&activeCombat.shieldDie){$('ctxRemoveShield')?.click();return}
    ev.preventDefault();ev.stopPropagation();ev.stopImmediatePropagation();
-   const used=[...activeCombat.attack,...activeCombat.defense,...(activeCombat.shieldDie?[activeCombat.shieldDie]:[])];
+   const used=[...(activeCombat.attacks?Object.values(activeCombat.attacks).flat():activeCombat.attack||[]),...activeCombat.defense,...(activeCombat.shieldDie?[activeCombat.shieldDie]:[])];
+   const weaponGroup=attackSlot?.closest('[data-weapon-group]');
+   const mode=weaponGroup?.dataset.weaponGroup;
    let available=actionDice().filter(d=>!used.includes(d.id));
-   let selectId='ctxAtkDie',addId='ctxAddAtk',pickerId='fwInlineAttackPicker';
-   if(defenseSlot){available=available.filter(d=>d.value<=5);selectId='ctxDefDie';addId='ctxAddDef';pickerId='fwInlineDefensePicker'}
-   if(shieldSlot){available=available.filter(d=>d.value<=3);selectId='ctxShieldDie';addId='ctxAddShield';pickerId='fwInlineShieldPicker'}
+   let selectId=mode?'ctxAtkDie-'+mode:'',addSelector=mode?'[data-add-attack="'+mode+'"]':'',pickerId=mode?'fwInlineAttackPicker-'+mode:'fwInlineAttackPicker';
+   if(defenseSlot){available=available.filter(d=>d.value<=5);selectId='ctxDefDie';addSelector='#ctxAddDef';pickerId='fwInlineDefensePicker'}
+   if(shieldSlot){available=available.filter(d=>d.value<=3);selectId='ctxShieldDie';addSelector='#ctxAddShield';pickerId='fwInlineShieldPicker'}
    let picker=$(pickerId);if(picker)picker.remove();
    picker=document.createElement('div');picker.id=pickerId;picker.className='fw-die-picker';
    picker.innerHTML=available.length?available.map(d=>`<button type="button" data-fw-die="${d.id}">D${d.id}<small>${d.color} · ${d.value}</small></button>`).join(''):'<span class="small">No hay dados disponibles que cumplan el límite.</span>';
    const anchor=attackSlot||defenseSlot||shieldSlot;anchor.parentElement.insertAdjacentElement('afterend',picker);
-   picker.querySelectorAll('[data-fw-die]').forEach(b=>b.onclick=()=>{const sel=$(selectId),add=$(addId);if(!sel||!add)return;sel.value=b.dataset.fwDie;add.click();picker.remove()});
+   picker.querySelectorAll('[data-fw-die]').forEach(b=>b.onclick=()=>{
+    const sel=$(selectId),add=addSelector.startsWith('#')?$(addSelector.slice(1)):ctxContent.querySelector(addSelector);
+    if(!sel||!add)return;
+    sel.value=b.dataset.fwDie;sel.dispatchEvent(new Event('change',{bubbles:true}));
+    add.click();picker.remove();
+   });
   },true);
   const observer=new MutationObserver(()=>{
    const summary=ctxContent.querySelector('.combat-summary');if(!summary)return;
@@ -2153,7 +2348,9 @@ renderActions=function(){
     // La trampa pendiente tiene prioridad sobre cualquier interacción de la sala.
     if(pendingTrap===currentPos&&cell&&!cell.trapDone){
       const trap=document.createElement('button');trap.type='button';trap.className='fw33-trap-marker';trap.textContent='⚠';
-      trap.title='Trampa activa: pulsa para resolverla';trap.setAttribute('aria-label','Resolver trampa activa');
+      trap.title='Trampa activa: pulsa para enfrentarla';trap.setAttribute('aria-label','Enfrentar la trampa de esta habitación');
+      trap.dataset.trapRoom=String(currentPos);
+      trap.addEventListener('click',ev=>{ev.preventDefault();ev.stopPropagation();if(typeof window.fateweaverOpenTrapV23==='function')window.fateweaverOpenTrapV23();});
       tile.appendChild(trap);return;
     }
     if(combatLock||enemyInMelee())return;
@@ -2178,28 +2375,32 @@ renderActions=function(){
   }
   function openInteractionPanel(forcedType=null){
     const type=forcedType||roomInteraction();
-    if(!type||combatLock||pendingTrap===currentPos||dicePhase!=='actions')return;
+    window.__fwDebugLog?.(`OPEN INTERACTION requested: type=${type||'null'} forced=${forcedType||'null'} | sala=${currentPos} fase=${dicePhase} combatLock=${!!combatLock} pendingTrap=${pendingTrap} | dice=${actionDice().length}`);
+    if(!type||combatLock||pendingTrap===currentPos||dicePhase!=='actions'){window.__fwDebugLog?.(`OPEN INTERACTION ABORTED: ${!type?'sin tipo':combatLock?'combatLock activo':pendingTrap===currentPos?'trampa pendiente':'fase distinta de actions'}`);return;}
     closePanel();
     if(type==='Fuente de Curación'&&playerHP>=maxHealth){showFullHealthMessage();return;}
     const wrap=document.querySelector('.board-wrap')||$('board')?.parentElement;
     const panel=document.createElement('section');panel.id='fw30InteractionPanel';panel.className='fw30-interaction-panel';
     panel.innerHTML=`<h3>${type} · Habitación ${currentPos}</h3>`;
+    // Insertar antes de buscar los controles internos: getElementById no encuentra
+    // descendientes de un panel que todavía está desconectado del documento.
+    if(wrap)wrap.insertAdjacentElement('afterend',panel);else document.body.appendChild(panel);
     if(type==='Fuente de Curación'){
       panel.insertAdjacentHTML('beforeend',`<p>Salud actual: <strong>${playerHP}/${maxHealth}</strong>. Selecciona un dado para ver cuánta salud recuperarás.</p><div class="fw30-dice" id="fw30HealDice"></div><div id="fw30HealPreview">Selecciona un dado.</div><button class="primary" id="fw30HealConfirm" disabled>Confirmar curación</button> <button id="fw30InteractionCancel">Cancelar</button>`);
       const diceBox=$('fw30HealDice'),preview=$('fw30HealPreview'),confirm=$('fw30HealConfirm');
       let chosen=null,healed=playerHP;
       addDieButtons(diceBox,actionDice(),d=>{
         chosen=d;
-        const amount=d.color==='red'?3:2;
+        const amount=2;
         healed=Math.min(maxHealth,playerHP+amount);
         const restored=healed-playerHP;
-        preview.innerHTML=`<div class="fw30-heal-preview"><span>${playerHP}/${maxHealth}</span><span>→</span><strong>${healed}/${maxHealth}</strong></div><p>Este dado recuperará <b>${restored} HP</b>${d.color==='red'?' (2 HP + 1 adicional por ser rojo).':'.'}</p>`;
+        preview.innerHTML=`<div class="fw30-heal-preview"><span>${playerHP}/${maxHealth}</span><span>→</span><strong>${healed}/${maxHealth}</strong></div><p>Este dado recuperará <b>${restored} HP</b>'.'</p>`;
         confirm.disabled=false;confirm.textContent=`Confirmar curación · gastar D${d.id}`;
       });
       confirm.onclick=()=>{
         if(!chosen||!actionDice().some(x=>x.id===chosen.id))return;
-        if(!consumeDie(chosen.id))return;
-        const before=playerHP;playerHP=healed;cells[currentPos].interactionDone=true;
+        saveUndoState();if(!consumeDie(chosen.id))return;
+        const before=playerHP;playerHP=healed;
         logAction(`Fuente de Curación: D${chosen.id} (${chosen.color}) consumido. Recuperas ${playerHP-before} HP. Salud ${playerHP}/${maxHealth}.`);
         closePanel();draw();renderActions();if(typeof refreshRail==='function')refreshRail();
       };
@@ -2217,7 +2418,6 @@ renderActions=function(){
       };
     }
     $('fw30InteractionCancel').onclick=closePanel;
-    if(wrap)wrap.insertAdjacentElement('afterend',panel);else document.body.appendChild(panel);
     panel.scrollIntoView({behavior:'smooth',block:'nearest'});
   }
 
@@ -2244,6 +2444,7 @@ renderActions=function(){
  function posOf(tile){const n=tile?.querySelector('.num');return n?Number(n.textContent):NaN;}
  function handleBoardClick(ev){
    const target=ev.target;
+   window.__fwDebugClick?.(ev,'board-router');
    // Indicadores: siempre tienen prioridad sobre la casilla que los contiene.
    const trap=target.closest?.('.fw33-trap-marker');
    if(trap){stop(ev);if(typeof window.fateweaverOpenTrapV23==='function')window.fateweaverOpenTrapV23();return;}
@@ -2262,7 +2463,7 @@ renderActions=function(){
    if(enemyToken){
      stop(ev);const tile=enemyToken.closest('.tile'),pos=posOf(tile),enemy=Number.isFinite(pos)?liveEnemyAt(pos):null;
      const inRange=!!(enemy&&enemy.active&&(pos===currentPos||(typeof validRangedTargets==='function'&&validRangedTargets().includes(pos))));
-     if(inRange)openCombat(pos);
+     if(inRange)window.__fw27UI?.openCombat?.(pos);
      return;
    }
    const tile=target.closest?.('#board .tile');if(!tile)return;
@@ -2300,6 +2501,30 @@ renderActions=function(){
 })();
 </script>
 
+<script>
+/* Fateweaver audit pass 2 · reglas aclaradas 2026-12-26. */
+</script>
+<script>
+/* Fateweaver audit pass 3 · enemigos tipados, defensa real, movimiento restante y Undo del track. */
+</script>
+<script>
+/* Fateweaver audit pass 4 · Fuente +2 y Portal reutilizable. */
+</script>
+<script>
+/* Fateweaver audit pass 5 · Undo conserva estado de aparición y de objetivos. */
+</script>
+<script>
+/* Fateweaver diagnostic build — global click/error trace */
+(function(){
+ 'use strict';
+ document.addEventListener('click',ev=>{window.__fwDebugClick?.(ev,'document-capture');},true);
+ document.addEventListener('error',ev=>{window.__fwDebugLog?.('RESOURCE ERROR: '+(ev.message||ev.target?.src||ev.target?.href||'desconocido'));},true);
+ window.addEventListener('error',ev=>{window.__fwDebugLog?.('JS ERROR: '+(ev.message||'desconocido')+' | '+(ev.filename||'')+':'+(ev.lineno||0)+':'+(ev.colno||0));});
+ window.addEventListener('unhandledrejection',ev=>{window.__fwDebugLog?.('PROMISE REJECTION: '+String(ev.reason||'sin detalle'));});
+ window.__fwDebugLog?.('Registro diagnóstico activo: clics, errores y flujo de interacción.');
+})();
+</script>
+<!-- Main actualizado desde Fix9: catálogo fijo de 20 salas, 13 salas por partida, dos objetivos y nueve arquetipos de enemigos. -->
 </body>
 </html>
 <!-- Fateweaver 0.2: explicit marker-to-interaction routing; objective interaction panel fallback. -->
