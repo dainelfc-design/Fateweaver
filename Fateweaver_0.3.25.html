@@ -1381,14 +1381,13 @@ function resolveConfiguredCombat(pos,attacks,defIds,shieldId){
  const magicDamage=entries.filter(x=>x.rule.magic).reduce((n,x)=>n+x.rule.damage,0);
  const physicalDamage=physical.length?Math.max(0,physicalAttack-enemy.defense):0,totalDamage=physicalDamage+magicDamage;
  const armor=(armorDie?armorDie.value:0)+(shieldDie?shieldDie.value:0)+armorDefenseBonus+shieldDefenseBonus;
- const counterChoice=chooseCounterattack(entries,enemy,armor,pos);if(!counterChoice)return {ok:false,msg:'No se pudo determinar el contraataque.'};
+ const counterChoice=chooseCounterattack(entries,enemy,armor,pos);/* Si el enemigo no tiene línea de visión para responder a un ataque mágico, el ataque se resuelve sin contraataque. */
  saveUndoState();used.forEach(consumeDie);enemy.hp=Math.max(0,enemy.hp-totalDamage);
  let msg='Daño físico: '+physicalDamage+'; daño mágico puro: '+magicDamage+'; daño total: '+totalDamage+'.';
  if(armorAttackBonus)msg+=' Bonificación de ataque por armadura/escudo: +'+armorAttackBonus+'.';
  if(closeRangePenalty)msg+=' Penalización de rango 0 a distancia: −1.';
  if(enemy.hp<=0){enemy.hp=0;enemy.defeated=true;enemy.active=false;if(pos===currentPos){combatLock=false;pendingTrap=null}activeCombat=null;msg+=' Enemigo derrotado.';logAction(msg);draw();renderActions();return {ok:true,msg}}
- const hit=counterChoice.damage;playerHP=Math.max(0,playerHP-hit);
- msg+=' Contraataque '+counterChoice.label+': '+counterChoice.counter+'; defensa total '+armor+'; recibes '+hit+' de daño.';
+ if(counterChoice){const hit=counterChoice.damage;playerHP=Math.max(0,playerHP-hit);msg+=' Contraataque '+counterChoice.label+': '+counterChoice.counter+'; defensa total '+armor+'; recibes '+hit+' de daño.';}else{msg+=' El enemigo no tiene línea de visión y no puede contraatacar.';}
  activeCombat=null;logAction(msg);renderActions();draw();return {ok:true,msg};
 }
 
