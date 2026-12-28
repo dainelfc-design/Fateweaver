@@ -1740,10 +1740,10 @@ renderActions=function(){
   if(gameEnded)return;
   gameTurn++;resolveTurnStartEvents(gameTurn);refreshObjectiveUI();
  }
- function finishTurnV21(){
-  if(gameEnded||!window.fateweaverCanEndTurn()){window.__fwSkipEndTurnConfirm=false;return;}
+ function finishTurnV21(force=false){
+  if(gameEnded||(!force&&!window.fateweaverCanEndTurn())){window.__fwSkipEndTurnConfirm=false;return;}
   saveUndoState();
-  if(!window.__fwSkipEndTurnConfirm&&!window.confirm(`¿Terminar el turno ${gameTurn}? Los dados que no hayas utilizado se pierden.`))return;
+  if(!force&&!window.__fwSkipEndTurnConfirm&&!window.confirm(`¿Terminar el turno ${gameTurn}? Los dados que no hayas utilizado se pierden.`))return;
   window.__fwSkipEndTurnConfirm=false;
   const remain=actionDice().length;logAction(`Turno ${gameTurn} terminado. Dados sin utilizar: ${remain}.`);
   movementPoints=0;selectedMoveDie=null;activeCombat=null;spentDice=new Set();combatLock=!!liveEnemyAt(currentPos);
@@ -1751,7 +1751,7 @@ renderActions=function(){
   initDice();renderActions();updateTurnGuide();refreshObjectiveUI();
   showTurnStartSummary();
  }
- window.__fwForceEndTurnV21=()=>{window.__fwSkipEndTurnConfirm=true;finishTurnV21();};
+ window.__fwForceEndTurnV21=()=>{window.__fwSkipEndTurnConfirm=true;finishTurnV21(true);};
  // Replace both end-turn controls consistently, including the compact floating control.
  document.addEventListener('click',function(ev){const id=ev.target?.id;if(id==='quickEnd'||id==='endTurn'){ev.preventDefault();ev.stopImmediatePropagation();finishTurnV21();}},true);
  // The in-panel button may be rebuilt on each action render; its click is intercepted above.
@@ -2156,7 +2156,7 @@ renderActions=function(){
       logAction(`Contraataque enemigo: ${counter} de daño; defensa ${defense}; daño recibido ${damage}. Salud ${playerHP}/${maxHealth}.`);
      }
      activeCombat=null;if(closeControl)closeControl.style.display='';
-     closeSystemModal();window.__fwSkipEndTurnConfirm=true;triggerEndTurn();
+     closeSystemModal();window.__fwForceEndTurnV21?.();
     };
    };
    }
