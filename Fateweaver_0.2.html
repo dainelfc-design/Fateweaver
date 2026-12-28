@@ -1746,7 +1746,7 @@ renderActions=function(){
   gameTurn++;resolveTurnStartEvents(gameTurn);refreshObjectiveUI();
  }
  window.__fwGetGameTurnV21=()=>gameTurn;
- window.__fwRevertGameTurnV21=function(ids){if(gameTurn<=1)return {ok:false,message:'El marcador ya está en el turno 1.'};if(!Array.isArray(ids)||ids.length!==2||new Set(ids).size!==2)return {ok:false,message:'Selecciona exactamente dos dados.'};const ds=ids.map(id=>actionDice().find(d=>d.id===Number(id)));if(ds.some(d=>!d||d.value<4))return {ok:false,message:'Cada dado debe tener valor 4 o más.'};saveUndoState();ds.forEach(d=>consumeDie(d.id));const from=gameTurn;gameTurn--;resolveTurnStartEvents(gameTurn);refreshObjectiveUI();return {ok:true,from,to:gameTurn};};
+ window.__fwRevertGameTurnV21=function(ids){if(gameTurn<=1)return {ok:false,message:'El marcador ya está en el turno 1.'};if(!Array.isArray(ids)||ids.length!==2||new Set(ids).size!==2)return {ok:false,message:'Selecciona exactamente dos dados.'};const ds=ids.map(id=>actionDice().find(d=>d.id===Number(id)));if(ds.some(d=>!d||d.value<4))return {ok:false,message:'Cada dado debe tener valor 4 o más.'};saveUndoState();ds.forEach(d=>consumeDie(d.id));const from=gameTurn;gameTurn--;resolveTurnStartEvents(gameTurn);const activeStrength=Object.keys(strengthTurns).map(Number).filter(t=>t<=gameTurn).sort((a,b)=>b-a)[0];enemyStrength=activeStrength?strengthTurns[activeStrength]:0;setEnemyStrength();refreshObjectiveUI();return {ok:true,from,to:gameTurn};};
  function finishTurnV21(force=false){
   if(gameEnded||(!force&&!window.fateweaverCanEndTurn())){window.__fwSkipEndTurnConfirm=false;return;}
   saveUndoState();
@@ -2758,20 +2758,20 @@ renderActions=function(){
   if(type==='Fuente de Curación'){
    const ds=actionDice();open('<h2>'+type+' · Sala '+currentPos+'</h2><p>'+desc[type]+'</p><p>HP actual: '+playerHP+'/'+maxHealth+'.</p><div id="fwHealDice22">'+diceHTML(ds,'healdie22')+'</div><p id="fwHealPreview22">Selecciona un dado.</p><button class="primary" id="fwHealGo22" disabled>Confirmar curación</button><button id="fwHealCancel22">Cancelar</button>');
    let id=null,after=playerHP;document.querySelectorAll('[data-healdie22]').forEach(b=>b.onclick=()=>{const d=actionDice().find(x=>x.id===Number(b.dataset.healdie22));if(!d)return;id=d.id;const gain=d.color==='red'&&d.value>=4?3:2;after=Math.min(maxHealth,playerHP+gain);document.querySelectorAll('[data-healdie22]').forEach(x=>x.classList.toggle('selected',x===b));$('fwHealPreview22').textContent='D'+id+': recuperarás '+(after-playerHP)+' HP ('+playerHP+' → '+after+').';$('fwHealGo22').disabled=after===playerHP;});
-   $('fwHealCancel22').onclick=close;$('fwHealGo22').onclick=()=>{const d=actionDice().find(x=>x.id===id);if(!d||after<=playerHP)return;saveUndoState();consumeDie(id);const before=playerHP;playerHP=after;logAction('Fuente: D'+id+' agotado; +'+(playerHP-before)+' HP.');close();updateCharacterPanel?.();draw();renderActions();};return;
+   $('fwHealCancel22').onclick=close;$('fwHealGo22').onclick=()=>{const d=actionDice().find(x=>x.id===id);if(!d||after<=playerHP)return;saveUndoState();consumeDie(id);const before=playerHP;playerHP=after;logAction('Fuente: D'+id+' agotado; +'+(playerHP-before)+' HP.');close();draw();renderActions();if(typeof refreshRail==='function')refreshRail();};return;
   }
   if(type==='Convertidor de destino'){
    const spent=[...spentDice].map(id=>dice.find(d=>d.id===id)).filter(Boolean),can=playerHP>2&&spent.length>0;
    open('<h2>'+type+' · Sala '+currentPos+'</h2><p>'+desc[type]+'</p><p>HP '+playerHP+'/'+maxHealth+'. Dados agotados: '+spent.length+'.</p><div id="fwConvertDice22">'+spent.map(d=>'<button class="mini-die '+d.color+'" data-convertdie22="'+d.id+'">'+d.value+' · D'+d.id+'</button>').join('')+'</div><p id="fwConvertStatus22">'+(playerHP<=2?'No puedes pagar el coste.':!spent.length?'No hay dados agotados para relanzar.':'Selecciona un dado agotado.')+'</p><button class="primary" id="fwConvertGo22" disabled>Convertir · pagar 2 HP</button><button id="fwConvertCancel22">Cancelar</button>');
    let id=null;document.querySelectorAll('[data-convertdie22]').forEach(b=>b.onclick=()=>{id=Number(b.dataset.convertdie22);document.querySelectorAll('[data-convertdie22]').forEach(x=>x.classList.toggle('selected',x===b));$('fwConvertStatus22').textContent='Pagarás 2 HP; D'+id+' se relanzará y volverá a estar activo.';$('fwConvertGo22').disabled=!can;});
-   $('fwConvertCancel22').onclick=close;$('fwConvertGo22').onclick=()=>{const d=dice.find(x=>x.id===id);if(!can||playerHP<=2||!spentDice.has(id)||!d)return;saveUndoState();playerHP-=2;const before=d.value;d.value=rollDie();spentDice.delete(id);logAction('Convertidor: pagas 2 HP; D'+id+' cambia de '+before+' a '+d.value+' y vuelve a estar activo.');close();updateCharacterPanel?.();renderDice();renderActions();};return;
+   $('fwConvertCancel22').onclick=close;$('fwConvertGo22').onclick=()=>{const d=dice.find(x=>x.id===id);if(!can||playerHP<=2||!spentDice.has(id)||!d)return;saveUndoState();playerHP-=2;const before=d.value;d.value=rollDie();spentDice.delete(id);logAction('Convertidor: pagas 2 HP; D'+id+' cambia de '+before+' a '+d.value+' y vuelve a estar activo.');close();renderDice();draw();renderActions();if(typeof refreshRail==='function')refreshRail();};return;
   }
   if(type==='Destino Mortal'){
    const ds=actionDice().filter(d=>d.value>=4),targets=Object.keys(enemyState).map(Number).filter(p=>{const e=liveEnemyAt(p);return e&&e.active&&!e.elite&&!e.isElite&&!e.boss&&e.kind!=='Juez';});
    open('<h2>'+type+' · Sala '+currentPos+'</h2><p>'+desc[type]+'</p><div id="fwDeathDice22">'+diceHTML(ds,'deathdie22')+'</div><p id="fwDeathCount22">0 / 2 dados</p><div id="fwDeathTargets22">'+targets.map(p=>'<button data-deathtarget22="'+p+'">Sala '+p+' · '+(liveEnemyAt(p)?.kind||'Enemigo')+'</button>').join('')+'</div><p id="fwDeathStatus22">'+(targets.length?'Selecciona dos dados y un enemigo.':'No hay enemigos normales activos.')+'</p><button class="primary" id="fwDeathGo22" disabled>Eliminar enemigo</button><button id="fwDeathCancel22">Cancelar</button>');
    const ids=new Set();let target=null;document.querySelectorAll('[data-deathdie22]').forEach(b=>b.onclick=()=>{const id=Number(b.dataset.deathdie22);if(ids.has(id)){ids.delete(id);b.classList.remove('selected');}else if(ids.size<2){ids.add(id);b.classList.add('selected');}$('fwDeathCount22').textContent=ids.size+' / 2 dados';$('fwDeathGo22').disabled=ids.size!==2||target===null;});
    document.querySelectorAll('[data-deathtarget22]').forEach(b=>b.onclick=()=>{target=Number(b.dataset.deathtarget22);document.querySelectorAll('[data-deathtarget22]').forEach(x=>x.classList.toggle('selected',x===b));$('fwDeathGo22').disabled=ids.size!==2;});
-   $('fwDeathCancel22').onclick=close;$('fwDeathGo22').onclick=()=>{const e=liveEnemyAt(target),selected=[...ids].map(id=>actionDice().find(d=>d.id===id));if(!e||!e.active||selected.length!==2||selected.some(d=>!d||d.value<4)||e.elite||e.isElite||e.boss)return;saveUndoState();selected.forEach(d=>consumeDie(d.id));e.hp=0;e.defeated=true;e.active=false;e.rewardClaimed=true;if(target===currentPos)combatLock=!!liveEnemyAt(currentPos);activeCombat=null;logAction('Destino Mortal: enemigo eliminado en sala '+target+' con dos dados 4+.');close();draw();renderActions();window.__fwShowEnemyReward?.(target,e);};return;
+   $('fwDeathCancel22').onclick=close;$('fwDeathGo22').onclick=()=>{const e=liveEnemyAt(target),selected=[...ids].map(id=>actionDice().find(d=>d.id===id));if(!e||!e.active||selected.length!==2||selected.some(d=>!d||d.value<4)||e.elite||e.isElite||e.boss)return;saveUndoState();selected.forEach(d=>consumeDie(d.id));if((e.count||1)>1){e.count--;e.hp=Math.max(1,(Number(e.hp)||1)-1);e.defeated=false;e.active=true;}else{e.hp=0;e.defeated=true;e.active=false;}e.rewardClaimed=false;e.rewardPending=true;if(target===currentPos)combatLock=!!liveEnemyAt(target);activeCombat=null;logAction('Destino Mortal: un enemigo eliminado en sala '+target+' con dos dados 4+.');close();draw();renderActions();window.__fwShowEnemyReward?.(target,e);};return;
   }
   if(type==='Revertir el destino'){
    const ds=actionDice().filter(d=>d.value>=4),turn=window.__fwGetGameTurnV21?.()||1;
@@ -2783,7 +2783,7 @@ renderActions=function(){
  }
  window.__fwOpenRoomInteraction=function(type){const t=type||roomInteraction();if(!t||combatLock||pendingTrap===currentPos||dicePhase!=='actions')return;openRoom(t);};
  const priorCanEnd=window.fateweaverCanEndTurn;
- window.fateweaverCanEndTurn=function(){const pendingNoDice=dicePhase==='actions'&&pendingTrap===currentPos&&actionDice().length===0&&!movementPlacement&&selected===null&&!foresightMode&&!teleportMode;return pendingNoDice||!!priorCanEnd?.();};
+ window.fateweaverCanEndTurn=function(){const pendingNoDice=dicePhase==='actions'&&pendingTrap===currentPos&&actionDice().length===0;return pendingNoDice||!!priorCanEnd?.();};
  let lastTrap=null,autoAdvance=false;const oldRender=renderActions;
  renderActions=function(){
   oldRender();
@@ -2805,6 +2805,31 @@ renderActions=function(){
  const rows=Object.entries(expected).map(([id,w])=>{const r=catalog.find(x=>x.id===Number(id));return {id:Number(id),name:r?.name||'Falta',ok:!!r&&r.kind===w[0]&&r.interaction===w[1]&&(r.trap||null)===w[2]};});
  window.__fwRoomCatalogAuditV22={total:catalog.length,traps:catalog.filter(x=>x.kind==='trap').length,enemies:catalog.filter(x=>x.kind==='enemy').length,interactions:catalog.filter(x=>x.kind==='interaction').length,allMatch:rows.length===20&&rows.every(x=>x.ok),rows};
  window.__fwDebugLog?.('Auditoría catálogo v22: '+(window.__fwRoomCatalogAuditV22.allMatch?'20/20 asignaciones correctas.':'hay discrepancias.'));
+})();
+</script>
+<script>
+/* Fateweaver v23: cerrar rutas heredadas y mantener coherentes las reglas vigentes. */
+(function(){
+ 'use strict';
+ // Todas las entradas de interfaz de trampas deben usar el mismo resolver actualizado.
+ window.openTrap=window.fateweaverOpenTrapV23;
+ if(window.__fw27UI)window.__fw27UI.openTrap=window.fateweaverOpenTrapV23;
+ // Evita que botones heredados vuelvan a ejecutar Buscar como una prueba de 4+.
+ const previousInteract=interactRoom;
+ interactRoom=function(){
+  const type=roomInteraction();
+  if(type&&type!=='Portal de Teletransporte'&&typeof window.__fwOpenRoomInteraction==='function'){
+   window.__fwOpenRoomInteraction(type);return;
+  }
+  return previousInteract();
+ };
+ // Una trampa pendiente sin dados obliga a cerrar el turno, aunque haya quedado
+ // un punto de movimiento sin usar o una selección visual residual.
+ const previousCanEnd=window.fateweaverCanEndTurn;
+ window.fateweaverCanEndTurn=function(){
+  if(dicePhase==='actions'&&pendingTrap===currentPos&&actionDice().length===0)return true;
+  return !!previousCanEnd?.();
+ };
 })();
 </script>
 </body>
