@@ -1014,7 +1014,7 @@ window.__fw27UI=window.__fw27UI||{};window.__fw27UI.closeModal=closeModal;
   if(invalid)preview=invalid.rule.msg||'El enemigo está fuera del alcance.';
   else if(allRules.length){
    preview='Ataque físico combinado: '+physicalAttack+' − defensa '+e.defense+' = daño físico '+physicalDamage+'. Daño mágico puro: '+magicDamage+'. Daño total: '+totalDamage+'. HP restante: '+Math.max(0,e.hp-totalDamage)+'/'+(e.maxHP||e.hp)+'.';
-   if(physical.length&&!physicalValid)preview+=' El ataque físico no supera la defensa; si no hay daño mágico, al confirmar se indicará el motivo y no se gastarán los dados.';
+   if(physical.length&&!physicalValid)preview+=' El ataque físico no supera la defensa: causará 0 daño físico, pero puedes confirmar y se resolverá el contraataque del enemigo.';
   }
   const valid=allRules.length>0&&!invalid;
   const defChoices=actionDice().filter(d=>!used.includes(d.id)&&d.value<=5);
@@ -1058,11 +1058,12 @@ window.__fw27UI=window.__fw27UI||{};window.__fw27UI.closeModal=closeModal;
     const ok=d.value+(d.color==='green'?1:0)>=4;
     c.trapAvoided=ok;
     if(!ok)playerHP=Math.max(0,playerHP-3);
+    const trapResult=`${ok?'¡Trampa evitada!':'¡No has superado la trampa!'} ${ok?'No recibes daño.':'Recibes 3 puntos de daño.'} HP: ${playerHP}/10.`;
     addLog(`Trampa: dado ${d.id} (${d.color}, valor ${d.value}${d.color==='green'?' +1':''}); ${ok?'evitada':'fallida, -3 HP'}. HP ${playerHP}/10.`);
-    // El intento termina aquí: la habitación vuelve a permitir sus acciones normales.
-    // La desactivación queda como interacción voluntaria y no abre otro diálogo automáticamente.
+    // Mostrar el resultado explícitamente; al continuar vuelven las acciones normales.
     closeModal();pendingTrap=null;combatLock=!!liveEnemyAt(currentPos);
-    renderActions();draw();
+    openModal(`<h2>${ok?'¡Trampa evitada!':'¡Trampa fallida!'}</h2><p>${trapResult}</p><button class="primary" id="ctxTrapResultContinue">Continuar</button>`);
+    if($('ctxTrapResultContinue'))$('ctxTrapResultContinue').onclick=()=>{closeModal();renderActions();draw()};
    });
    return;
   }
@@ -1248,7 +1249,7 @@ function resolveConfiguredCombat(pos,attacks,defIds,shieldId){
  if(shieldId&&((dice.find(d=>d.id===shieldId)?.value||99)>3||!['daggerShield','wandShield'].includes(selectedGear)))return {ok:false,msg:'El escudo admite un dado de valor máximo 3.'};
  const physical=entries.filter(x=>!x.rule.magic),physicalAttack=physical.reduce((n,x)=>n+assignedValue(x.ids)+x.rule.bonus,0);
  const magicDamage=entries.filter(x=>x.rule.magic).reduce((n,x)=>n+x.rule.damage,0);
- if(physical.length&&physicalAttack<=enemy.defense&&magicDamage===0)return {ok:false,msg:'Ataque físico combinado '+physicalAttack+': no supera la armadura '+enemy.defense+'.'};
+ // Un ataque físico que no supera la defensa también se resuelve: consume los dados, causa 0 daño físico y permite el contraataque.
  const physicalDamage=physical.length?Math.max(0,physicalAttack-enemy.defense):0,damage=physicalDamage+magicDamage;
  const maxDie=Math.max(...atkIds.map(id=>dice.find(d=>d.id===id)?.value||0));
  saveUndoState();used.forEach(consumeDie);enemy.hp=Math.max(0,enemy.hp-damage);
