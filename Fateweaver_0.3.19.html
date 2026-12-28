@@ -1015,7 +1015,7 @@ window.__fw27UI=window.__fw27UI||{};window.__fw27UI.closeModal=closeModal;
   const allRules=modes.map(mode=>({mode:mode,ids:activeCombat.attacks[mode],rule:activeCombat.attacks[mode].length?configuredAttackRules(mode,activeCombat.attacks[mode]):null})).filter(x=>x.ids.length);
   const invalid=allRules.find(x=>!x.rule.ok||!canUseConfiguredAttack(pos,x.mode));
   const physical=allRules.filter(x=>!x.rule.magic);
-  const closeRangePenalty=pos===currentPos&&physical.some(x=>x.mode==='bow')?1:0;
+  const closeRangePenalty=pos===currentPos&&physical.some(x=>x.rule.kind==='ranged')?1:0;
   const physicalAttack=Math.max(0,physical.reduce((n,x)=>n+assignedValue(x.ids)+x.rule.bonus,0)+(physical.some(x=>x.rule.kind==='melee')&&window.__fwEquipmentAPI.hasSet('warrior',2)?1:0)-closeRangePenalty);
   const physicalValid=physical.length>0&&physicalAttack>e.defense;
   const physicalDamage=physical.length?Math.max(0,physicalAttack-e.defense):0;
@@ -1027,7 +1027,8 @@ window.__fw27UI=window.__fw27UI||{};window.__fw27UI.closeModal=closeModal;
    preview='Ataque físico combinado: '+physicalAttack+' − defensa '+e.defense+' = daño físico '+physicalDamage+'. Daño mágico puro: '+magicDamage+'. Daño total: '+totalDamage+'. HP restante: '+Math.max(0,e.hp-totalDamage)+'/'+(e.maxHP||e.hp)+'.';
    if(physical.length&&!physicalValid)preview+=' El ataque físico no supera la defensa: causará 0 daño físico, pero puedes confirmar y se resolverá el contraataque del enemigo.';
    const projectedHP=Math.max(0,e.hp-totalDamage),willDefeat=projectedHP===0;
-   const projectedDefense=assignedValue(activeCombat.defense)+(activeCombat.shieldDie?(dice.find(d=>d.id===activeCombat.shieldDie)?.value||0):0);
+   const projectedArmorItem=window.__fwEquipmentAPI?.armor(),projectedShieldItem=window.__fwEquipmentAPI?.shield(),projectedArmorDie=activeCombat.defense.length?dice.find(d=>d.id===activeCombat.defense[0]):null,projectedShieldDie=activeCombat.shieldDie?dice.find(d=>d.id===activeCombat.shieldDie):null;
+   const projectedDefense=assignedValue(activeCombat.defense)+(activeCombat.shieldDie?(dice.find(d=>d.id===activeCombat.shieldDie)?.value||0):0)+(projectedArmorItem?.permanentDefense||0)+(projectedArmorDie?.color==='red'?(projectedArmorItem?.redDefense||0):0)+(projectedArmorDie?.color==='green'?(projectedArmorItem?.greenDefense||0):0)+(projectedArmorDie?.color==='blue'?(projectedArmorItem?.blueDefense||0):0)+(projectedShieldDie?.color==='red'?(projectedShieldItem?.redDefense||0):0);
    const projectedCounterSelection=chooseCounterattack(allRules,e,projectedDefense,pos);
    const projectedCounter=projectedCounterSelection?.counter||0;
    const projectedHit=projectedCounterSelection?.damage||0;
@@ -3303,6 +3304,8 @@ const oldReset=resetActionState;resetActionState=function(){oldReset()};
 /* Fateweaver 0.3.19 · efectos sistémicos del equipo */
 (function(){
  const api=window.__fwEquipmentAPI;if(!api)return;
+ const oldRollInitial=rollInitial;
+ rollInitial=function(){oldRollInitial();if(api.has('fateBracelet'))rerollsLeft=3;renderDice()};
  const oldInit=initDice;
  initDice=function(){
   const prior=[...diceColors];
